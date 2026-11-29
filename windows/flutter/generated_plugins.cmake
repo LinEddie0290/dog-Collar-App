@@ -5,6 +5,7 @@
 list(APPEND FLUTTER_PLUGIN_LIST
   flutter_blue_plus_winrt
   gal
+  geolocator_windows
   url_launcher_windows
   share_plus
 )

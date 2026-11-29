@@ -8,6 +8,7 @@ import '../state/continuous_monitor.dart';
 import '../state/locale_controller.dart';
 import '../state/location_controller.dart';
 import '../state/vitals_session.dart';
+import '../state/walk_controller.dart';
 import 'health/health_page.dart';
 import 'home/water_background.dart';
 import 'map_page.dart';
@@ -28,6 +29,7 @@ class RootShell extends StatefulWidget {
     required this.collarLink,
     this.monitor,
     this.liveSummary,
+    this.walkController,
   });
 
   final LocaleController localeController;
@@ -38,6 +40,9 @@ class RootShell extends StatefulWidget {
   /// T34-A：記録の開始・停止と、本物のデータの毎日のまとめ。null ならデモだけ。
   final ContinuousMonitor? monitor;
   final SummarySource? liveSummary;
+
+  /// 散歩記録（安全タブ）。
+  final WalkController? walkController;
 
   @override
   State<RootShell> createState() => _RootShellState();
@@ -81,6 +86,7 @@ class _RootShellState extends State<RootShell> {
         link: widget.collarLink,
         location: widget.locationController,
         map: MapPage(locationController: widget.locationController),
+        walk: widget.walkController,
       ),
       // 我的：狗的信息・项圈・言語・データ・开发（記録・テスト画面、每天（旧）、CNN の速さ）
       SettingsPage(

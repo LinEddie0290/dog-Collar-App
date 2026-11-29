@@ -45,6 +45,11 @@
 	<string>開発中のテストで、同じ Wi-Fi のパソコンから動きのデータを受け取るために使用します。</string>
 	<key>NSLocationWhenInUseUsageDescription</key>
 	<string>地図にワンちゃんと自分の位置を表示するために、位置情報を使用します。</string>
+	<!-- 散歩記録：画面がロックされていてもルートを取り続けるため（記録中だけ。上に青い表示が出る） -->
+	<key>UIBackgroundModes</key>
+	<array>
+		<string>location</string>
+	</array>
 	<key>NSLocationAlwaysAndWhenInUseUsageDescription</key>
 	<string>ワンちゃんが安全エリアから出たときにお知らせするため、バックグラウンドでも位置情報を使用します。</string>
 	<!-- 波形画像を「写真」に保存するため(gal パッケージ)。アルバムを指定せず

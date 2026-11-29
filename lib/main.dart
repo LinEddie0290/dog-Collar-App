@@ -9,10 +9,13 @@ import 'state/app_notifier.dart';
 import 'state/emergency_controller.dart';
 import 'state/locale_controller.dart';
 import 'data/measurement_store.dart';
+import 'data/walk.dart';
 import 'state/location_controller.dart';
 import 'state/collar_link.dart';
 import 'state/vitals_session.dart';
 import 'state/continuous_monitor.dart';
+import 'state/phone_location_source.dart';
+import 'state/walk_controller.dart';
 import 'pipeline/auto_vitals.dart';
 import 'pipeline/pipeline_runner.dart';
 import 'pipeline/auto_vitals_history.dart';
@@ -47,6 +50,8 @@ class _CollarAppState extends State<CollarApp> {
   late final ContinuousMonitor _monitor;
   late final EmergencyController _emergency;
   late final PipelineSummaryRepository _liveSummary;
+  // 散歩記録（スマホの GPS、安全タブ）
+  final WalkController _walk = WalkController(store: WalkStore(), source: const PhoneLocationSource());
   bool _amapInitialized = false;
 
   @override
@@ -81,12 +86,14 @@ class _CollarAppState extends State<CollarApp> {
     unawaited(_localeController.loadSaved());
     unawaited(_monitor.loadSaved());
     unawaited(_locationController.loadSaved());
+    unawaited(_walk.loadHistory());
   }
 
   @override
   void dispose() {
     _localeController.dispose();
     _locationController.dispose();
+    _walk.dispose();
     _emergency.dispose();
     _monitor.dispose();
     _pipelineRunner.dispose();
@@ -139,6 +146,7 @@ class _CollarAppState extends State<CollarApp> {
             collarLink: _collarLink,
             monitor: _monitor,
             liveSummary: _liveSummary,
+            walkController: _walk,
           ),
         );
       },

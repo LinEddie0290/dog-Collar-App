@@ -31,6 +31,8 @@ class AmapMapProvider implements MapProvider {
     bool dogPositionIsStale = false,
     GeofenceConfig? fence,
     ValueChanged<GeoPoint>? onLongPress,
+    List<GeoPoint> route = const <GeoPoint>[],
+    double zoom = 16,
   }) {
     final GeoPoint centerGcj02 = wgs84ToGcj02(initialCenter);
 
@@ -57,13 +59,25 @@ class AmapMapProvider implements MapProvider {
       ));
     }
 
+    final Set<Polyline> polylines = <Polyline>{
+      if (route.length >= 2)
+        Polyline(
+          points: <LatLng>[
+            for (final GeoPoint p in route.map(wgs84ToGcj02)) LatLng(p.lat, p.lng),
+          ],
+          width: 6,
+          color: const Color(0xFF0A93BE),
+        ),
+    };
+
     return AMapWidget(
       initialCameraPosition: CameraPosition(
         target: LatLng(centerGcj02.lat, centerGcj02.lng),
-        zoom: 16,
+        zoom: zoom,
       ),
       markers: markers,
       polygons: polygons,
+      polylines: polylines,
       // 高德から来る座標は GCJ-02。外には WGS84 で渡す（collar_geo の約束）
       onLongPress: onLongPress == null
           ? null

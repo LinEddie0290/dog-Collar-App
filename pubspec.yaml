@@ -72,6 +72,8 @@ dependencies:
   gal: ^2.3.3
   flutter_local_notifications: ^23.0.2
   tflite_flutter: ^0.12.1
+  # 散歩記録：スマホの GPS（画面ロック中も。Info.plist の UIBackgroundModes に location）
+  geolocator: ^14.0.2
 
 dev_dependencies:
   flutter_test:
