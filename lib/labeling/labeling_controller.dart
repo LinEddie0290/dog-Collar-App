@@ -35,6 +35,9 @@ class CollarHooks {
   final Future<String?> Function()? fwVersion;
 }
 
+/// Events that may auto-trigger a TIME_SYNC exchange. See [LabelingController.autoTimeSyncOn].
+enum AutoTimeSyncTrigger { sessionStart, reconnect }
+
 class LabelingController extends ChangeNotifier {
   LabelingController({
     required this.appVersion,
@@ -53,12 +56,16 @@ class LabelingController extends ChangeNotifier {
   LabelingSession? session;
   late CollarClock _clock;
   StreamSubscription<({int tDevUs, int rxTsMs})>? _frameSub;
-  bool _autoTimeSync = false; // flagged: timeSync writes phone UTC to collar -> opt-in
-  bool get autoTimeSync => _autoTimeSync;
-  set autoTimeSync(bool v) {
-    _autoTimeSync = v;
-    notifyListeners();
-  }
+
+  /// CONFIG: which events auto-run TIME_SYNC. **Default empty = opt-in only.**
+  /// TIME_SYNC sends the phone's UTC to the collar (see docs), so it stays manual
+  /// until hardware confirms the firmware behaviour. To switch later, just set this
+  /// — no logic change:
+  ///   controller.autoTimeSyncOn = {AutoTimeSyncTrigger.sessionStart, AutoTimeSyncTrigger.reconnect};
+  Set<AutoTimeSyncTrigger> autoTimeSyncOn = <AutoTimeSyncTrigger>{};
+
+  /// Whether a manual time-sync is even possible (BLE hook wired).
+  bool get timeSyncAvailable => hooks.timeSync != null;
 
   bool get active => session != null && session!.endedUtcMs == null;
   List<LabelEvent> get labels =>
@@ -96,8 +103,15 @@ class LabelingController extends ChangeNotifier {
     await _frameSub?.cancel();
     _frameSub = hooks.frames?.listen((({int tDevUs, int rxTsMs}) f) => _clock.onFrame(tDevUs: f.tDevUs, rxTsMs: f.rxTsMs));
     await store.writeHeader(s);
-    await _doTimeSync(); // at session start (if auto-enabled and available)
+    await _maybeAutoSync(AutoTimeSyncTrigger.sessionStart);
     notifyListeners();
+  }
+
+  /// Call from the UI when the BLE link reconnects (auto-syncs iff configured).
+  Future<void> onReconnect() => _maybeAutoSync(AutoTimeSyncTrigger.reconnect);
+
+  Future<void> _maybeAutoSync(AutoTimeSyncTrigger t) async {
+    if (autoTimeSyncOn.contains(t)) await timeSyncNow();
   }
 
   Future<void> stop() async {
@@ -186,17 +200,7 @@ class LabelingController extends ChangeNotifier {
   }
 
   // ---- time sync (opt-in; sends phone UTC to collar) -----------------------
-  Future<void> _doTimeSync() async {
-    if (!_autoTimeSync || hooks.timeSync == null || session == null) return;
-    final TimeSyncRecord? r = await hooks.timeSync!();
-    if (r != null) {
-      session!.timeSyncs.add(r);
-      await store.addTimeSync(session!.sessionId, r);
-      notifyListeners();
-    }
-  }
-
-  /// Manual time-sync (the opt-in button). Also call on BLE reconnect from the UI.
+  /// Manual time-sync (the opt-in button). Sends phone UTC to the collar (see docs).
   Future<void> timeSyncNow() async {
     if (hooks.timeSync == null || session == null) return;
     final TimeSyncRecord? r = await hooks.timeSync!();

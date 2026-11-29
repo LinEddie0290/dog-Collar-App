@@ -104,6 +104,12 @@ class _LabelingPageState extends State<LabelingPage> {
             ]),
             const Text('(stub：仅本地置位，不发命令给项圈)', style: TextStyle(fontSize: 9, color: Colors.grey)),
           ]),
+          if (c.timeSyncAvailable)
+            IconButton(
+              tooltip: '时间同步(手动，会向项圈发手机UTC)',
+              icon: const Icon(Icons.sync, size: 20),
+              onPressed: c.timeSyncNow,
+            ),
           TextButton(onPressed: () => _confirmStop(context), child: const Text('结束')),
         ]),
       ),
