@@ -1,8 +1,11 @@
+import 'dart:math' as math;
+
 import 'package:collar_vitals/collar_vitals.dart';
 import 'package:flutter/material.dart';
 
 import '../data/measurement_record.dart';
 import '../data/measurement_store.dart';
+import '../ecg_bp/ecg_bp_runner.dart';
 import '../l10n/app_strings.dart';
 import '../l10n/error_text.dart';
 import '../state/collar_link.dart';
@@ -60,6 +63,12 @@ class MeasurePage extends StatelessWidget {
                     s: s,
                     session: session,
                   ),
+                if (session.phase == SessionPhase.done &&
+                    session.finalResult != null &&
+                    (session.ecgBpBusy || session.ecgBp != null || session.ecgBpError != null)) ...<Widget>[
+                  const SizedBox(height: 14),
+                  EcgBpTrialCard(busy: session.ecgBpBusy, outcome: session.ecgBp, s: s),
+                ],
                 if (session.phase == SessionPhase.idle &&
                     session.errorMessage == null &&
                     link.errorMessage == null)
@@ -765,6 +774,115 @@ class _Metric extends StatelessWidget {
                   color: AppColors.textPrimary)),
         ],
       );
+}
+
+/// T44（D-066）：ボタンで測ったあとの心電図・血圧（试用）。人のデータで作ったモデルなので、注意書きを必ず出す。
+class EcgBpTrialCard extends StatelessWidget {
+  const EcgBpTrialCard({super.key, required this.busy, required this.outcome, required this.s});
+  final bool busy;
+  final EcgBpOutcome? outcome; // busy でなく null なら計算できなかった
+  final AppStrings s;
+
+  static String _f(double? v) => v == null || !v.isFinite ? '--' : v.round().toString();
+
+  @override
+  Widget build(BuildContext context) {
+    final EcgBpOutcome? o = outcome;
+    final List<Widget> body = <Widget>[];
+    if (busy) {
+      body.add(Row(children: <Widget>[
+        const SizedBox(width: 16, height: 16, child: CircularProgressIndicator(strokeWidth: 2)),
+        const SizedBox(width: 10),
+        Text(s.ecgBpTrialBusy, style: const TextStyle(fontSize: 12.5, color: AppColors.textSecondary)),
+      ]));
+    } else if (o == null) {
+      body.add(Text(s.ecgBpTrialFailed,
+          key: const ValueKey<String>('ecg-bp-trial-error'),
+          style: const TextStyle(fontSize: 12.5, color: AppColors.warn)));
+    } else {
+      body.add(Wrap(spacing: 20, runSpacing: 8, children: <Widget>[
+        _Metric(s.ecgBpTrialEcgHr, '${_f(o.ecg.heartRateBpm)} bpm'),
+        _Metric(s.ecgBpTrialPeaks, '${o.ecg.rPeaks.length}'),
+        if (o.bp != null) _Metric(s.ecgBpTrialBp, '${_f(o.bp!.sbp)} / ${_f(o.bp!.dbp)} mmHg'),
+      ]));
+      if (o.ecg.ecg.isNotEmpty) {
+        body.add(const SizedBox(height: 10));
+        body.add(SizedBox(
+          height: 70,
+          width: double.infinity,
+          child: CustomPaint(painter: _EcgPainter(o.ecg.ecg, o.ecg.rPeaks)),
+        ));
+      }
+      if (o.bp == null) {
+        body.add(Padding(
+          padding: const EdgeInsets.only(top: 8),
+          child: Text(s.ecgBpTrialBpNone,
+              key: const ValueKey<String>('ecg-bp-trial-bp-none'),
+              style: const TextStyle(fontSize: 12, color: AppColors.textSecondary)),
+        ));
+      }
+    }
+    return _Card(
+      child: Column(
+        key: const ValueKey<String>('ecg-bp-trial-card'),
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: <Widget>[
+          Text(s.ecgBpTrialTitle,
+              style: const TextStyle(fontSize: 13.5, fontWeight: FontWeight.w800, color: AppColors.textPrimary)),
+          const SizedBox(height: 10),
+          ...body,
+          const SizedBox(height: 12),
+          Container(
+            padding: const EdgeInsets.all(11),
+            decoration: BoxDecoration(
+              color: AppColors.accent2.withValues(alpha: 0.10),
+              borderRadius: BorderRadius.circular(11),
+            ),
+            child: Text(s.ecgBpTrialCaveat,
+                style: const TextStyle(fontSize: 11.5, height: 1.45, color: AppColors.textSecondary)),
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+/// 心電図の最後の 6 秒（150 Hz）と R 波の点。
+class _EcgPainter extends CustomPainter {
+  _EcgPainter(this.ecg, this.peaks);
+  final List<double> ecg;
+  final List<int> peaks;
+  static const int _n = 900;
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    final int from = math.max(0, ecg.length - _n);
+    final int len = ecg.length - from;
+    if (len < 2) return;
+    double lo = double.infinity, hi = -double.infinity;
+    for (int i = from; i < ecg.length; i++) {
+      lo = math.min(lo, ecg[i]);
+      hi = math.max(hi, ecg[i]);
+    }
+    final double span = hi - lo > 1e-12 ? hi - lo : 1;
+    Offset at(int i) => Offset((i - from) / (len - 1) * size.width, size.height - 4 - (ecg[i] - lo) / span * (size.height - 8));
+    final Path path = Path()..moveTo(at(from).dx, at(from).dy);
+    for (int i = from + 1; i < ecg.length; i++) {
+      final Offset p = at(i);
+      path.lineTo(p.dx, p.dy);
+    }
+    canvas.drawPath(path, Paint()
+      ..color = AppColors.accent
+      ..style = PaintingStyle.stroke
+      ..strokeWidth = 1.4);
+    final Paint dot = Paint()..color = AppColors.warn;
+    for (final int k in peaks) {
+      if (k >= from && k < ecg.length) canvas.drawCircle(at(k), 3, dot);
+    }
+  }
+
+  @override
+  bool shouldRepaint(_EcgPainter old) => old.ecg != ecg || old.peaks != peaks;
 }
 
 class _Card extends StatelessWidget {

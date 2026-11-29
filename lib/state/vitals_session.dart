@@ -15,6 +15,7 @@ import 'package:flutter/foundation.dart';
 import '../data/ble_collar_data_source.dart';
 import '../data/measurement_record.dart';
 import '../data/measurement_store.dart';
+import '../ecg_bp/ecg_bp_runner.dart';
 import '../ui/rhythm_strip_renderer.dart';
 import 'collar_link.dart';
 
@@ -50,6 +51,8 @@ class VitalsSession extends ChangeNotifier {
     this.liveMinSeconds = 8.0,
     this.maxDuration = const Duration(minutes: 10),
     this.blockedReason,
+    this.ecgBpBackend,
+    this.ecgBpEnabled = true,
   });
 
   final MeasurementStore store;
@@ -63,6 +66,14 @@ class VitalsSession extends ChangeNotifier {
   final CollarLink link;
 
   final VitalsAnalyzer analyzer;
+
+  /// T44（D-066）：ボタンで測ったあとに、同じ 3 軸から心電図・血圧（试用）を計算する。
+  /// 自動測定ではしない（重いので。T44 H2）。テストではにせのモデルを渡す。null なら TFLite。
+  final EcgBpBackend Function()? ecgBpBackend;
+  final bool ecgBpEnabled;
+
+  /// 心電図・血圧に渡す長さの上限（秒）。10 分測っても計算が長くならないよう、最後の 2 分だけ使う。
+  static const double ecgBpMaxSeconds = 120;
 
   /// How long a measurement is meant to run. The button stays available so the
   /// user can stop early or let it run on — this is the point at which the UI
@@ -110,6 +121,17 @@ class VitalsSession extends ChangeNotifier {
   /// than assumed.
   final List<double> _magnitude = <double>[];
   final List<int> _deviceUs = <int>[];
+
+  /// 3 軸そのもの（m/s²）。心電図・血圧（试用）のモデルは大きさではなく 3 軸を使う。
+  final List<double> _ax = <double>[];
+  final List<double> _ay = <double>[];
+  final List<double> _az = <double>[];
+
+  /// 心電図・血圧（试用）。測定が終わってから別に計算する（10〜30 秒）。
+  EcgBpOutcome? ecgBp;
+  bool ecgBpBusy = false;
+  String? ecgBpError;
+  int _ecgBpGen = 0; // 次の測定が始まったら古い計算の結果は捨てる
 
   /// 直近 [waveSeconds] 秒の帯域通過後の波形。画面に流すためのもの。
   ///
@@ -288,6 +310,9 @@ class VitalsSession extends ChangeNotifier {
     }
     _magnitude.add(m);
     _deviceUs.add(s.monotonicUs);
+    _ax.add(s.ax);
+    _ay.add(s.ay);
+    _az.add(s.az);
   }
 
   void _recomputeLive() {
@@ -450,12 +475,53 @@ class VitalsSession extends ChangeNotifier {
     }
 
     phase = SessionPhase.done;
+    if (ecgBpEnabled) unawaited(_runEcgBp(fs));
     notifyListeners();
     // ボタン1つで完結させるため、停止で接続も切る。繋いだままにしたい場合は
     // 首輪画面から改めて選ぶ。
     await _teardown();
     await link.disconnect();
     notifyListeners();
+  }
+
+  /// T44：心電図・血圧（试用）。結果は画面に出し、保存した記録にも書き足す。
+  Future<void> _runEcgBp(double fs) async {
+    final int gen = ++_ecgBpGen;
+    final int n = _ax.length;
+    final int from = math.max(0, n - (ecgBpMaxSeconds * fs).round());
+    final Float64List ax = Float64List.fromList(_ax.sublist(from));
+    final Float64List ay = Float64List.fromList(_ay.sublist(from));
+    final Float64List az = Float64List.fromList(_az.sublist(from));
+    ecgBp = null;
+    ecgBpError = null;
+    ecgBpBusy = true;
+    notifyListeners();
+    final EcgBpBackend backend = ecgBpBackend?.call() ?? TfliteEcgBp();
+    try {
+      final EcgBpOutcome o = await runEcgBp(ax, ay, az, fs, backend);
+      if (gen != _ecgBpGen) return;
+      ecgBp = o;
+      final MeasurementRecord? r = savedRecord;
+      if (r != null) {
+        double? ok(double? v) => v == null || !v.isFinite ? null : v;
+        final double? hr = ok(o.ecg.heartRateBpm), sbp = ok(o.bp?.sbp), dbp = ok(o.bp?.dbp);
+        savedRecord = r.withEcgBpTrial(ecgHrBpm: hr, sbp: sbp, dbp: dbp);
+        try {
+          await store.setEcgBpTrial(r.id, ecgHrBpm: hr, sbp: sbp, dbp: dbp);
+        } on Exception {
+          // 書き足せなくても画面には出す
+        }
+      }
+    } catch (e) {
+      if (gen != _ecgBpGen) return;
+      ecgBpError = '$e';
+    } finally {
+      backend.close();
+      if (gen == _ecgBpGen) {
+        ecgBpBusy = false;
+        notifyListeners();
+      }
+    }
   }
 
   /// Stops the collar collecting but **keeps the connection**.
@@ -475,6 +541,13 @@ class VitalsSession extends ChangeNotifier {
   void _reset() {
     _magnitude.clear();
     _deviceUs.clear();
+    _ax.clear();
+    _ay.clear();
+    _az.clear();
+    _ecgBpGen++;
+    ecgBp = null;
+    ecgBpBusy = false;
+    ecgBpError = null;
     gapCount = 0;
     liveResult = null;
     liveWave = const <double>[];
@@ -491,6 +564,7 @@ class VitalsSession extends ChangeNotifier {
     _waveTimer?.cancel();
     _ticker?.cancel();
     _imuSub?.cancel();
+    _ecgBpGen++; // 計算中でも、終わったあとに通知しない
     super.dispose();
   }
 }

@@ -40,6 +40,9 @@ class MeasurementRecord {
     this.referenceBpm,
     this.beatIntervalsMs = const <double>[],
     this.rhythmStripFile,
+    this.ecgTrialHrBpm,
+    this.bpTrialSbp,
+    this.bpTrialDbp,
   });
 
   /// Start time in UTC millis, which doubles as a natural sort key and is
@@ -117,6 +120,44 @@ class MeasurementRecord {
   /// 管理する別ファイルで、ここにはパスだけを持つ(JSONL の1行を軽く保つ
   /// ため — MeasurementStore 冒頭のコメント参照)。
   final String? rhythmStripFile;
+
+  /// T44（D-066）：汪磊先生のグループのモデル（人のデータで作った）で出した心電図の心拍・血圧。**试用**。
+  /// 犬での正しさはまだ確かめていない。測定のあとに別に計算するので、出せなかったときは null。
+  final double? ecgTrialHrBpm;
+  final double? bpTrialSbp;
+  final double? bpTrialDbp;
+
+  /// 心電図・血圧（试用）の値だけ入れ替えたもの。
+  MeasurementRecord withEcgBpTrial({double? ecgHrBpm, double? sbp, double? dbp}) => MeasurementRecord(
+        id: id,
+        startedAt: startedAt,
+        durationSeconds: durationSeconds,
+        quality: quality,
+        heartRateBpm: heartRateBpm,
+        heartRateConfidence: heartRateConfidence,
+        respirationPerMin: respirationPerMin,
+        bodyTempC: bodyTempC,
+        sdnnMs: sdnnMs,
+        rmssdMs: rmssdMs,
+        beatIntervalCvPercent: beatIntervalCvPercent,
+        beatCount: beatCount,
+        sampleCount: sampleCount,
+        gapCount: gapCount,
+        receiveErrors: receiveErrors,
+        imuRateHz: imuRateHz,
+        note: note,
+        posture: posture,
+        position: position,
+        pressure: pressure,
+        panting: panting,
+        recentActivity: recentActivity,
+        referenceBpm: referenceBpm,
+        beatIntervalsMs: beatIntervalsMs,
+        rhythmStripFile: rhythmStripFile,
+        ecgTrialHrBpm: ecgHrBpm,
+        bpTrialSbp: sbp,
+        bpTrialDbp: dbp,
+      );
 
   factory MeasurementRecord.fromResult({
     required DateTime startedAt,
@@ -308,6 +349,9 @@ class MeasurementRecord {
         'reference_bpm': referenceBpm,
         'beat_intervals_ms': beatIntervalsMs,
         'rhythm_strip_file': rhythmStripFile,
+        'ecg_trial_hr_bpm': ecgTrialHrBpm,
+        'bp_trial_sbp': bpTrialSbp,
+        'bp_trial_dbp': bpTrialDbp,
       };
 
   factory MeasurementRecord.fromJson(Map<String, dynamic> j) {
@@ -347,6 +391,9 @@ class MeasurementRecord {
               .toList(growable: false)
           : const <double>[],
       rhythmStripFile: j['rhythm_strip_file']?.toString(),
+      ecgTrialHrBpm: d(j['ecg_trial_hr_bpm']),
+      bpTrialSbp: d(j['bp_trial_sbp']),
+      bpTrialDbp: d(j['bp_trial_dbp']),
     );
   }
 }
