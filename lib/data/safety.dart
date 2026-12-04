@@ -157,7 +157,7 @@ List<EmergencyEvent> zoneEmergencyEvents(List<ZoneEvent> events, String today, {
 // ───────── 今の安全の状態 ─────────
 
 /// 安全区の 1 行（T36：家は地図を長押しして決める）。
-String zoneLine(SafeZone? z) => z == null ? '安全区：还没设（在地图上长按）' : '安全区：${z.name}（半径 ${z.radiusM.round()} m）';
+String zoneLine(SafeZone? z) => z == null ? '安全区：还没设（点开地图后长按）' : '安全区：${z.name}（半径 ${z.radiusM.round()} m）';
 
 /// 首輪の 1 行。[connected] が null なら首輪の様子がわからない（表示しない）。
 /// [recording] で [lastReceivedMs] があれば「最后收到数据」。

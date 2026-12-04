@@ -11,6 +11,7 @@ import 'state/locale_controller.dart';
 import 'data/measurement_store.dart';
 import 'data/walk.dart';
 import 'state/location_controller.dart';
+import 'state/my_location_controller.dart';
 import 'state/collar_link.dart';
 import 'state/vitals_session.dart';
 import 'state/continuous_monitor.dart';
@@ -52,6 +53,9 @@ class _CollarAppState extends State<CollarApp> {
   late final PipelineSummaryRepository _liveSummary;
   // 散歩記録（スマホの GPS、安全タブ）
   final WalkController _walk = WalkController(store: WalkStore(), source: const PhoneLocationSource());
+  // 地図の自分の位置（App を開いている間だけ・散歩中は散歩の位置を使う）
+  late final MyLocationController _myLocation =
+      MyLocationController(source: const PhoneLocationSource(background: false), walk: _walk);
   bool _amapInitialized = false;
 
   @override
@@ -93,6 +97,7 @@ class _CollarAppState extends State<CollarApp> {
   void dispose() {
     _localeController.dispose();
     _locationController.dispose();
+    _myLocation.dispose();
     _walk.dispose();
     _emergency.dispose();
     _monitor.dispose();
@@ -147,6 +152,7 @@ class _CollarAppState extends State<CollarApp> {
             monitor: _monitor,
             liveSummary: _liveSummary,
             walkController: _walk,
+            myLocationController: _myLocation,
           ),
         );
       },

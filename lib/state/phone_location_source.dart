@@ -1,5 +1,6 @@
-/// 散歩記録の位置：スマホの GPS（geolocator）。
-/// iOS：画面がロックされていても取る（Info.plist の UIBackgroundModes に location。記録中は上に青い表示が出る）。
+/// スマホの GPS（geolocator）。
+/// background：散歩記録は true（画面がロックされていても取る。Info.plist の UIBackgroundModes に location、上に青い表示）。
+/// 地図の「自分の位置」は false（App を開いている間だけ）。
 library;
 
 import 'package:flutter/foundation.dart';
@@ -9,7 +10,9 @@ import '../data/walk.dart';
 import 'walk_controller.dart';
 
 class PhoneLocationSource implements WalkLocationSource {
-  const PhoneLocationSource();
+  const PhoneLocationSource({this.background = true});
+
+  final bool background;
 
   @override
   Future<String?> prepare() async {
@@ -29,13 +32,13 @@ class PhoneLocationSource implements WalkLocationSource {
     final LocationSettings settings = defaultTargetPlatform == TargetPlatform.iOS
         ? AppleSettings(
             accuracy: LocationAccuracy.best,
-            activityType: ActivityType.fitness,
-            distanceFilter: 3,
+            activityType: background ? ActivityType.fitness : ActivityType.other,
+            distanceFilter: background ? 3 : 5,
             pauseLocationUpdatesAutomatically: false,
-            allowBackgroundLocationUpdates: true,
-            showBackgroundLocationIndicator: true,
+            allowBackgroundLocationUpdates: background,
+            showBackgroundLocationIndicator: background,
           )
-        : const LocationSettings(accuracy: LocationAccuracy.best, distanceFilter: 3);
+        : LocationSettings(accuracy: LocationAccuracy.best, distanceFilter: background ? 3 : 5);
     return Geolocator.getPositionStream(locationSettings: settings).map((Position p) => WalkPoint(
           tMs: p.timestamp.millisecondsSinceEpoch,
           lat: p.latitude,

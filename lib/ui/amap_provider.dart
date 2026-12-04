@@ -33,6 +33,8 @@ class AmapMapProvider implements MapProvider {
     ValueChanged<GeoPoint>? onLongPress,
     List<GeoPoint> route = const <GeoPoint>[],
     double zoom = 16,
+    GeoPoint? myPosition,
+    Object? cameraKey,
   }) {
     final GeoPoint centerGcj02 = wgs84ToGcj02(initialCenter);
 
@@ -43,6 +45,11 @@ class AmapMapProvider implements MapProvider {
         position: LatLng(gcj02.lat, gcj02.lng),
         alpha: dogPositionIsStale ? 0.55 : 1.0,
       ));
+    }
+
+    if (myPosition != null) {
+      final GeoPoint me = wgs84ToGcj02(myPosition);
+      markers.add(Marker(position: LatLng(me.lat, me.lng))); // 高德のときは普通の印（今は OSM を使う、D-079）
     }
 
     final Set<Polygon> polygons = <Polygon>{};
@@ -70,7 +77,7 @@ class AmapMapProvider implements MapProvider {
         ),
     };
 
-    return AMapWidget(
+    return KeyedSubtree(key: ValueKey<Object?>(cameraKey), child: AMapWidget(
       initialCameraPosition: CameraPosition(
         target: LatLng(centerGcj02.lat, centerGcj02.lng),
         zoom: zoom,
@@ -82,6 +89,6 @@ class AmapMapProvider implements MapProvider {
       onLongPress: onLongPress == null
           ? null
           : (LatLng p) => onLongPress(gcj02ToWgs84(GeoPoint(p.latitude, p.longitude))),
-    );
+    ));
   }
 }

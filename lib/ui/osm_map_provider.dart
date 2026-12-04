@@ -36,8 +36,10 @@ class OsmMapProvider implements MapProvider {
     ValueChanged<GeoPoint>? onLongPress,
     List<GeoPoint> route = const <GeoPoint>[],
     double zoom = 16,
+    GeoPoint? myPosition,
+    Object? cameraKey,
   }) {
-    return FlutterMap(
+    return KeyedSubtree(key: ValueKey<Object?>(cameraKey), child: FlutterMap(
       key: const ValueKey<String>('osm-map'),
       options: MapOptions(
         initialCenter: _ll(initialCenter),
@@ -69,6 +71,10 @@ class OsmMapProvider implements MapProvider {
           MarkerLayer(markers: <Marker>[
             Marker(point: _ll(route.first), width: 14, height: 14, child: const _Dot(color: Color(0xFF1FB57F))),
             Marker(point: _ll(route.last), width: 14, height: 14, child: const _Dot(color: Color(0xFFFF9A3C))),
+          ]),
+        if (myPosition != null)
+          MarkerLayer(markers: <Marker>[
+            Marker(point: _ll(myPosition), width: 24, height: 24, child: const _MyDot()),
           ]),
         if (dogPosition != null)
           MarkerLayer(markers: <Marker>[
@@ -104,8 +110,30 @@ class OsmMapProvider implements MapProvider {
           ),
         ),
       ],
-    );
+    ));
   }
+}
+
+/// 自分の位置：青い丸（白いふち・まわりに薄い青）。
+class _MyDot extends StatelessWidget {
+  const _MyDot();
+
+  @override
+  Widget build(BuildContext context) => Container(
+        key: const ValueKey<String>('my-dot'),
+        decoration: const BoxDecoration(color: Color(0x332F80ED), shape: BoxShape.circle),
+        alignment: Alignment.center,
+        child: Container(
+          width: 14,
+          height: 14,
+          decoration: BoxDecoration(
+            color: const Color(0xFF2F80ED),
+            shape: BoxShape.circle,
+            border: Border.all(color: Colors.white, width: 2.5),
+            boxShadow: const <BoxShadow>[BoxShadow(color: Color(0x40000000), blurRadius: 3)],
+          ),
+        ),
+      );
 }
 
 class _Dot extends StatelessWidget {
