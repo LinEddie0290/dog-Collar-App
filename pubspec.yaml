@@ -74,6 +74,9 @@ dependencies:
   tflite_flutter: ^0.12.1
   # 散歩記録：スマホの GPS（画面ロック中も。Info.plist の UIBackgroundModes に location）
   geolocator: ^14.0.2
+  # 地図（D-079）：キーなしの OpenStreetMap。Android・iPhone 同じコード、座標は WGS84 のまま
+  flutter_map: ^8.0.0
+  latlong2: ^0.9.1
 
 dev_dependencies:
   flutter_test:

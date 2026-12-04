@@ -151,7 +151,7 @@ void main() {
     });
   });
 
-  testWidgets('安全タブのカード：开始 → 记录中 → 结束 で 1 回の散歩の画面（key がなければ線だけ）', (WidgetTester tester) async {
+  testWidgets('安全タブのカード：开始 → 记录中 → 结束 で 1 回の散歩の画面（ルートは OpenStreetMap の地図）', (WidgetTester tester) async {
     int now = DateTime(2026, 11, 29, 8).millisecondsSinceEpoch;
     final _FakeSource src = _FakeSource();
     final WalkController c = WalkController(store: _MemStore(), source: src, nowMs: () => now, tick: null);
@@ -172,7 +172,8 @@ void main() {
     await tester.tap(find.byKey(const ValueKey<String>('walk-stop')));
     await tester.pumpAndSettle();
     expect(find.byKey(const ValueKey<String>('walk-detail-page')), findsOneWidget);
-    expect(find.byKey(const ValueKey<String>('walk-route-sketch')), findsOneWidget);
+    expect(find.byKey(const ValueKey<String>('walk-route-map')), findsOneWidget);
+    expect(find.byKey(const ValueKey<String>('osm-map')), findsOneWidget);
     expect(find.text('16\'40"/公里'), findsOneWidget);
     await tester.tap(find.byType(BackButton));
     await tester.pumpAndSettle();

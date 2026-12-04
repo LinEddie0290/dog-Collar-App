@@ -8,8 +8,7 @@ import 'package:flutter/material.dart';
 
 import '../../data/walk.dart';
 import '../../state/walk_controller.dart';
-import '../amap_init.dart';
-import '../amap_provider.dart';
+import '../active_map.dart';
 import '../home/water_background.dart';
 import '../home/water_style.dart';
 
@@ -285,7 +284,7 @@ class WalkDetailPage extends StatelessWidget {
   }
 }
 
-/// ルート。高德の key があれば地図の上に、なければ線だけ描く。
+/// ルートを地図の上に描く（高德のキーがなければ OpenStreetMap、D-079）。
 class WalkRouteView extends StatelessWidget {
   const WalkRouteView({super.key, required this.route});
   final List<GeoPoint> route;
@@ -300,19 +299,9 @@ class WalkRouteView extends StatelessWidget {
       );
     }
     final _Box b = _Box.of(route);
-    if (isAmapConfigured) {
-      return const AmapMapProvider().buildMapView(initialCenter: b.center, route: route, zoom: b.zoom);
-    }
-    return Container(
-      decoration: glassCard(),
-      child: Stack(children: <Widget>[
-        Positioned.fill(child: CustomPaint(key: const ValueKey<String>('walk-route-sketch'), painter: _RoutePainter(route))),
-        const Positioned(
-          left: 12,
-          bottom: 8,
-          child: Text('只有路线（高德地图的 key 还没设）', style: TextStyle(fontSize: 10.5, color: WaterColors.sub)),
-        ),
-      ]),
+    return KeyedSubtree(
+      key: const ValueKey<String>('walk-route-map'),
+      child: activeMapProvider.buildMapView(initialCenter: b.center, route: route, zoom: b.zoom),
     );
   }
 }
@@ -343,49 +332,4 @@ class _Box {
     final double z = math.log(mpp * 360 / math.max(spanM * 1.5, 50)) / math.ln2;
     return z.clamp(12.0, 18.0);
   }
-}
-
-class _RoutePainter extends CustomPainter {
-  _RoutePainter(this.route);
-  final List<GeoPoint> route;
-
-  @override
-  void paint(Canvas canvas, Size size) {
-    final double lat0 = route.first.lat * math.pi / 180;
-    // 経度・緯度 → m（狭い範囲なので平面で十分）
-    final List<Offset> m = <Offset>[
-      for (final GeoPoint p in route)
-        Offset((p.lng - route.first.lng) * 111320 * math.cos(lat0), (p.lat - route.first.lat) * 110540),
-    ];
-    double x0 = m.first.dx, x1 = x0, y0 = m.first.dy, y1 = y0;
-    for (final Offset o in m) {
-      x0 = math.min(x0, o.dx);
-      x1 = math.max(x1, o.dx);
-      y0 = math.min(y0, o.dy);
-      y1 = math.max(y1, o.dy);
-    }
-    const double pad = 24;
-    final double w = size.width - 2 * pad, h = size.height - 2 * pad - 14;
-    final double scale = math.min(w / math.max(x1 - x0, 1), h / math.max(y1 - y0, 1));
-    final double ox = pad + (w - (x1 - x0) * scale) / 2, oy = pad + (h - (y1 - y0) * scale) / 2;
-    Offset at(Offset o) => Offset(ox + (o.dx - x0) * scale, oy + (y1 - o.dy) * scale); // 北が上
-    final Path path = Path()..moveTo(at(m.first).dx, at(m.first).dy);
-    for (final Offset o in m.skip(1)) {
-      final Offset p = at(o);
-      path.lineTo(p.dx, p.dy);
-    }
-    canvas.drawPath(
-        path,
-        Paint()
-          ..color = WaterColors.aqua
-          ..style = PaintingStyle.stroke
-          ..strokeWidth = 4
-          ..strokeCap = StrokeCap.round
-          ..strokeJoin = StrokeJoin.round);
-    canvas.drawCircle(at(m.first), 6, Paint()..color = const Color(0xFF1FB57F)); // 始め
-    canvas.drawCircle(at(m.last), 6, Paint()..color = WaterColors.alert); // 終わり
-  }
-
-  @override
-  bool shouldRepaint(_RoutePainter old) => old.route != route;
 }

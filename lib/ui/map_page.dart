@@ -8,8 +8,7 @@ import '../data/safe_zone.dart';
 import '../l10n/app_strings.dart';
 import '../pipeline/imu_input.dart' show fakeDefaultHome;
 import '../state/location_controller.dart';
-import 'amap_init.dart';
-import 'amap_provider.dart';
+import 'active_map.dart';
 import 'app_colors.dart';
 
 /// GPS(地図)画面。表示に徹していて、位置の受け取り・安全区の判定は全部 [LocationController] 任せ。
@@ -28,10 +27,6 @@ class MapPage extends StatelessWidget {
       builder: (BuildContext context, Widget? _) {
         final AppStrings strings = AppStringsScope.of(context);
 
-        if (!isAmapConfigured) {
-          return _MapNotConfiguredPlaceholder(strings: strings);
-        }
-
         final LocationController lc = locationController;
         final GeoPoint? position = lc.latestPosition;
         final GeoPoint center = position ?? lc.zone?.center ?? fakeDefaultHome;
@@ -39,7 +34,7 @@ class MapPage extends StatelessWidget {
 
         return Stack(
           children: <Widget>[
-            const AmapMapProvider().buildMapView(
+            activeMapProvider.buildMapView(
               initialCenter: center,
               dogPosition: position,
               dogPositionIsStale: lc.isOffline,
@@ -132,60 +127,6 @@ Future<void> showSetHomeSheet(BuildContext context, LocationController lc, GeoPo
       ),
     ),
   );
-}
-
-class _MapNotConfiguredPlaceholder extends StatelessWidget {
-  const _MapNotConfiguredPlaceholder({required this.strings});
-
-  final AppStrings strings;
-
-  @override
-  Widget build(BuildContext context) {
-    return _CenteredMessage(
-      icon: Icons.map_outlined,
-      title: strings.mapNotConfiguredTitle,
-      desc: strings.mapNotConfiguredDesc,
-    );
-  }
-}
-
-class _CenteredMessage extends StatelessWidget {
-  const _CenteredMessage({required this.icon, required this.title, this.desc});
-
-  final IconData icon;
-  final String title;
-  final String? desc;
-
-  @override
-  Widget build(BuildContext context) {
-    return SafeArea(
-      child: Center(
-        child: Padding(
-          padding: const EdgeInsets.symmetric(horizontal: 32),
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            children: <Widget>[
-              Icon(icon, size: 40, color: AppColors.textFaint),
-              const SizedBox(height: 14),
-              Text(
-                title,
-                textAlign: TextAlign.center,
-                style: const TextStyle(fontSize: 15, fontWeight: FontWeight.w700),
-              ),
-              if (desc != null) ...<Widget>[
-                const SizedBox(height: 6),
-                Text(
-                  desc!,
-                  textAlign: TextAlign.center,
-                  style: const TextStyle(fontSize: 12.5, color: AppColors.textSecondary, height: 1.4),
-                ),
-              ],
-            ],
-          ),
-        ),
-      ),
-    );
-  }
 }
 
 /// 出た・可能走失・戻った。可能走失だけ橙。
