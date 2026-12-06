@@ -10,6 +10,7 @@ import '../state/location_controller.dart';
 import '../state/my_location_controller.dart';
 import '../state/vitals_session.dart';
 import '../state/walk_controller.dart';
+import 'dog_chat_page.dart';
 import 'health/health_page.dart';
 import 'home/water_background.dart';
 import 'map_page.dart';
@@ -66,6 +67,17 @@ class _RootShellState extends State<RootShell> {
     ));
   }
 
+  /// T48：和狗聊天（首輪の 1 日まとめ＋散歩記録）。
+  void _openChat() {
+    Navigator.of(context).push(MaterialPageRoute<void>(
+      builder: (BuildContext _) => DogChatPage(
+        source: widget.liveSummary,
+        walk: widget.walkController,
+        dogName: widget.monitor?.subject.name ?? '',
+      ),
+    ));
+  }
+
   @override
   Widget build(BuildContext context) {
     final AppStrings strings = AppStringsScope.of(context);
@@ -77,6 +89,7 @@ class _RootShellState extends State<RootShell> {
         monitor: widget.monitor,
         link: widget.collarLink,
         onOpenEcg: _openRecords,
+        onOpenChat: _openChat,
       ),
       // 健康：六大板块 → 板块 → 項目（T35）
       HealthPage(live: widget.liveSummary, onOpenEcg: _openRecords),

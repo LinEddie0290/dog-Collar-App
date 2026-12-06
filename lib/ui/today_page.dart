@@ -21,7 +21,8 @@ import 'recording_page.dart';
 /// 真ん中＝今の状態（押すと 记录・测试）、まわりに六大板块の泡（押すと波紋と簡単な詳細）、下に今日の提醒。
 /// 画面イメージ：首輪開発計画/03_設計メモ/T35_画面イメージ/ホーム画面イメージ_v1_白。文言は中国語だけ。
 class TodayPage extends StatefulWidget {
-  const TodayPage({super.key, this.live, this.monitor, this.link, this.clock = DateTime.now, this.onOpenEcg});
+  const TodayPage(
+      {super.key, this.live, this.monitor, this.link, this.clock = DateTime.now, this.onOpenEcg, this.onOpenChat});
 
   /// 本物の 1 日まとめ（スマホで計算した結果）。null なら本物はない。
   final SummarySource? live;
@@ -33,6 +34,9 @@ class TodayPage extends StatefulWidget {
 
   /// 板块のページの「像心电图的波形」から「测定」の記録を開く。
   final VoidCallback? onOpenEcg;
+
+  /// T48：和狗聊天を開く。null なら入口を出さない。
+  final VoidCallback? onOpenChat;
 
   @override
   State<TodayPage> createState() => _TodayPageState();
@@ -188,6 +192,11 @@ class _TodayPageState extends State<TodayPage> {
                   padding: const EdgeInsets.symmetric(horizontal: 20),
                   child: _AlertCard(alerts: snap.alerts),
                 ),
+                if (widget.onOpenChat != null)
+                  Padding(
+                    padding: const EdgeInsets.fromLTRB(20, 12, 20, 0),
+                    child: _ChatEntry(name: m?.subject.name ?? '', onTap: widget.onOpenChat!),
+                  ),
               ],
             ),
           );
@@ -195,6 +204,40 @@ class _TodayPageState extends State<TodayPage> {
       ),
     );
   }
+}
+
+/// T48：和狗聊天の入口。
+class _ChatEntry extends StatelessWidget {
+  const _ChatEntry({required this.name, required this.onTap});
+  final String name;
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context) => Material(
+        color: Colors.transparent,
+        child: InkWell(
+          key: const ValueKey<String>('today-chat'),
+          borderRadius: BorderRadius.circular(18),
+          onTap: onTap,
+          child: Ink(
+            padding: const EdgeInsets.fromLTRB(14, 12, 10, 12),
+            decoration: glassCard(radius: 18),
+            child: Row(children: <Widget>[
+              const Text('🐶', style: TextStyle(fontSize: 24)),
+              const SizedBox(width: 10),
+              Expanded(
+                child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: <Widget>[
+                  Text('和${name.isEmpty ? '狗狗' : name}聊天',
+                      style: const TextStyle(fontSize: 15, fontWeight: FontWeight.w700, color: WaterColors.text)),
+                  const SizedBox(height: 2),
+                  const Text('问问它今天过得怎么样（和平时比）', style: TextStyle(fontSize: 12, color: WaterColors.sub)),
+                ]),
+              ),
+              const Icon(Icons.chevron_right, color: WaterColors.sub),
+            ]),
+          ),
+        ),
+      );
 }
 
 /// 11月5日 星期四（その土地の日付：1 日まとめと同じ UTC＋8）。
