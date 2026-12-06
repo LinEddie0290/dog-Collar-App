@@ -29,7 +29,7 @@ void main() {
 
     expect(find.descendant(of: _key('safety-status'), matching: find.text('没有在记录')), findsOneWidget);
     expect(find.text('位置：还没有（GPS 还没定位）'), findsOneWidget);
-    expect(find.text('安全区：还没设（在地图上长按）'), findsOneWidget);
+    expect(find.text('安全区：还没设（点开地图后长按）'), findsOneWidget);
     expect(_key('safety-stale'), findsNothing);
     expect(find.textContaining('需要设置高德地图'), findsOneWidget);
     for (final EmergencyKind k in EmergencyKind.values) {

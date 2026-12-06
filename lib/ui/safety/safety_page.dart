@@ -12,9 +12,11 @@ import '../../state/collar_link.dart';
 import '../../state/continuous_monitor.dart';
 import '../../state/emergency_controller.dart';
 import '../../state/location_controller.dart';
+import '../../state/walk_controller.dart';
 import '../health/health_text.dart' show shortDate;
 import '../home/water_background.dart';
 import '../home/water_style.dart';
+import 'walk_views.dart';
 
 IconData emergencyIcon(EmergencyKind k) => switch (k) {
       EmergencyKind.fall => Icons.airline_seat_flat_outlined,
@@ -25,7 +27,7 @@ IconData emergencyIcon(EmergencyKind k) => switch (k) {
 
 class SafetyPage extends StatelessWidget {
   const SafetyPage(
-      {super.key, this.monitor, this.link, this.location, this.emergency, this.map, this.clock = DateTime.now});
+      {super.key, this.monitor, this.link, this.location, this.emergency, this.map, this.walk, this.clock = DateTime.now});
 
   final ContinuousMonitor? monitor;
   final CollarLink? link;
@@ -38,6 +40,9 @@ class SafetyPage extends StatelessWidget {
 
   /// 地図（RootShell から MapPage を渡す）。null なら「地图」の案内だけ。
   final Widget? map;
+
+  /// 散歩記録（スマホの GPS）。null なら出さない。
+  final WalkController? walk;
   final DateTime Function() clock;
 
   @override
@@ -122,6 +127,10 @@ class SafetyPage extends StatelessWidget {
                   ],
                 ),
               ),
+              if (walk case final WalkController w) ...<Widget>[
+                const SizedBox(height: 12),
+                WalkCard(controller: w, clock: clock),
+              ],
               const SizedBox(height: 12),
               ClipRRect(
                 borderRadius: BorderRadius.circular(20),

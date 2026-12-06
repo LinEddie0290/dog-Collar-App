@@ -25,5 +25,15 @@ abstract class MapProvider {
 
     /// T36：地図を長押ししたところ（WGS84 に直して渡す）。家を決めるのに使う。
     ValueChanged<GeoPoint>? onLongPress,
+
+    /// 散歩のルート（WGS84）。空なら描かない。
+    List<GeoPoint> route = const <GeoPoint>[],
+    double zoom = 16,
+
+    /// 自分（スマホ）の位置。青い丸で出す。
+    GeoPoint? myPosition,
+
+    /// これが変わると、地図を [initialCenter] に動かし直す（自分の位置・犬の位置への切り替え）。
+    Object? cameraKey,
   });
 }

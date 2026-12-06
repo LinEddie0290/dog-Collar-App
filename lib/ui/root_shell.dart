@@ -7,7 +7,10 @@ import '../state/collar_link.dart';
 import '../state/continuous_monitor.dart';
 import '../state/locale_controller.dart';
 import '../state/location_controller.dart';
+import '../state/my_location_controller.dart';
 import '../state/vitals_session.dart';
+import '../state/walk_controller.dart';
+import 'dog_chat_page.dart';
 import 'health/health_page.dart';
 import 'home/water_background.dart';
 import 'map_page.dart';
@@ -28,6 +31,8 @@ class RootShell extends StatefulWidget {
     required this.collarLink,
     this.monitor,
     this.liveSummary,
+    this.walkController,
+    this.myLocationController,
   });
 
   final LocaleController localeController;
@@ -38,6 +43,12 @@ class RootShell extends StatefulWidget {
   /// T34-A：記録の開始・停止と、本物のデータの毎日のまとめ。null ならデモだけ。
   final ContinuousMonitor? monitor;
   final SummarySource? liveSummary;
+
+  /// 散歩記録（安全タブ）。
+  final WalkController? walkController;
+
+  /// 地図の自分（スマホ）の位置。安全タブを開いている間だけ GPS を使う。
+  final MyLocationController? myLocationController;
 
   @override
   State<RootShell> createState() => _RootShellState();
@@ -56,6 +67,17 @@ class _RootShellState extends State<RootShell> {
     ));
   }
 
+  /// T48：和狗聊天（首輪の 1 日まとめ＋散歩記録）。
+  void _openChat() {
+    Navigator.of(context).push(MaterialPageRoute<void>(
+      builder: (BuildContext _) => DogChatPage(
+        source: widget.liveSummary,
+        walk: widget.walkController,
+        dogName: widget.monitor?.subject.name ?? '',
+      ),
+    ));
+  }
+
   @override
   Widget build(BuildContext context) {
     final AppStrings strings = AppStringsScope.of(context);
@@ -67,6 +89,7 @@ class _RootShellState extends State<RootShell> {
         monitor: widget.monitor,
         link: widget.collarLink,
         onOpenEcg: _openRecords,
+        onOpenChat: _openChat,
       ),
       // 健康：六大板块 → 板块 → 項目（T35）
       HealthPage(live: widget.liveSummary, onOpenEcg: _openRecords),
@@ -80,7 +103,8 @@ class _RootShellState extends State<RootShell> {
         monitor: widget.monitor,
         link: widget.collarLink,
         location: widget.locationController,
-        map: MapPage(locationController: widget.locationController),
+        map: MapPage(locationController: widget.locationController, myLocation: widget.myLocationController),
+        walk: widget.walkController,
       ),
       // 我的：狗的信息・项圈・言語・データ・开发（記録・テスト画面、每天（旧）、CNN の速さ）
       SettingsPage(
@@ -125,7 +149,15 @@ class _RootShellState extends State<RootShell> {
                 WaterTabBar(
                   tabs: tabs,
                   index: _index,
-                  onSelect: (int i) => setState(() => _index = i),
+                  onSelect: (int i) {
+                    setState(() => _index = i);
+                    // 安全タブ（3）にいる間だけスマホの GPS を使う
+                    if (i == 3) {
+                      widget.myLocationController?.start();
+                    } else {
+                      widget.myLocationController?.stop();
+                    }
+                  },
                 ),
               ],
             ),

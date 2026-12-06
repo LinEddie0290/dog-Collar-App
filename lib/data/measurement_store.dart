@@ -159,8 +159,25 @@ class MeasurementStore {
               referenceBpm: referenceBpm ?? r.referenceBpm,
               beatIntervalsMs: r.beatIntervalsMs,
               rhythmStripFile: r.rhythmStripFile,
+              ecgTrialHrBpm: r.ecgTrialHrBpm,
+              bpTrialSbp: r.bpTrialSbp,
+              bpTrialDbp: r.bpTrialDbp,
             )
           : r;
+      sb.writeln(jsonEncode(out.toJson()));
+    }
+    await f.writeAsString(sb.toString(), flush: true);
+  }
+
+  /// T44：測定のあとに計算した心電図・血圧（试用）を記録に書き足す。NaN は null にする（JSON に書けないため）。
+  Future<void> setEcgBpTrial(String id, {double? ecgHrBpm, double? sbp, double? dbp}) async {
+    double? ok(double? v) => v == null || !v.isFinite ? null : v;
+    final List<MeasurementRecord> all = await loadAll();
+    final File f = await _open();
+    final StringBuffer sb = StringBuffer();
+    for (final MeasurementRecord r in all.reversed) {
+      final MeasurementRecord out =
+          r.id == id ? r.withEcgBpTrial(ecgHrBpm: ok(ecgHrBpm), sbp: ok(sbp), dbp: ok(dbp)) : r;
       sb.writeln(jsonEncode(out.toJson()));
     }
     await f.writeAsString(sb.toString(), flush: true);

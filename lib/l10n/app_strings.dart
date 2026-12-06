@@ -172,6 +172,14 @@ class AppStrings {
     required this.conditionNoteHint,
     required this.unspecifiedLabel,
     required this.rhythmStripTitle,
+    required this.ecgBpTrialTitle,
+    required this.ecgBpTrialBusy,
+    required this.ecgBpTrialFailed,
+    required this.ecgBpTrialEcgHr,
+    required this.ecgBpTrialPeaks,
+    required this.ecgBpTrialBp,
+    required this.ecgBpTrialBpNone,
+    required this.ecgBpTrialCaveat,
     required this.rhythmStripHint,
     required this.rhythmStripUnavailable,
     required this.saveAsPhoto,
@@ -357,6 +365,14 @@ class AppStrings {
   final String conditionNoteHint;
   final String unspecifiedLabel;
   final String rhythmStripTitle;
+  final String ecgBpTrialTitle;
+  final String ecgBpTrialBusy;
+  final String ecgBpTrialFailed;
+  final String ecgBpTrialEcgHr;
+  final String ecgBpTrialPeaks;
+  final String ecgBpTrialBp;
+  final String ecgBpTrialBpNone;
+  final String ecgBpTrialCaveat;
   final String rhythmStripHint;
   final String rhythmStripUnavailable;
   final String saveAsPhoto;
@@ -595,6 +611,14 @@ class AppStrings {
     conditionNoteHint: '気づいたことがあれば（任意）',
     unspecifiedLabel: '未記入',
     rhythmStripTitle: '波形と検出した拍',
+    ecgBpTrialTitle: '心電図・血圧（試用）',
+    ecgBpTrialBusy: '計算中…（10〜30秒）',
+    ecgBpTrialFailed: '計算できませんでした',
+    ecgBpTrialEcgHr: '心電図の心拍',
+    ecgBpTrialPeaks: 'R波',
+    ecgBpTrialBp: '血圧',
+    ecgBpTrialBpNone: '静かな区間が45秒に足りないため、血圧は出せませんでした',
+    ecgBpTrialCaveat: '人のデータで作ったモデルの試用です。犬での正しさはまだ確かめていないので、参考にとどめ、診断には使わないでください。',
     rhythmStripHint: '横にスクロールすると全体を確認できます',
     rhythmStripUnavailable: 'この測定の波形画像はありません',
     saveAsPhoto: '写真として保存',
@@ -765,6 +789,14 @@ class AppStrings {
     conditionNoteHint: 'Anything else you noticed (optional)',
     unspecifiedLabel: 'Not recorded',
     rhythmStripTitle: 'Waveform & detected beats',
+    ecgBpTrialTitle: 'ECG & blood pressure (trial)',
+    ecgBpTrialBusy: 'Calculating… (10–30 s)',
+    ecgBpTrialFailed: 'Could not calculate',
+    ecgBpTrialEcgHr: 'ECG heart rate',
+    ecgBpTrialPeaks: 'R peaks',
+    ecgBpTrialBp: 'Blood pressure',
+    ecgBpTrialBpNone: 'Blood pressure needs at least 45 s of stillness, so it could not be estimated',
+    ecgBpTrialCaveat: 'Trial of a model trained on human data. Its accuracy on dogs has not been checked yet — treat it as a reference only, not a diagnosis.',
     rhythmStripHint: 'Scroll sideways to see the whole recording',
     rhythmStripUnavailable: 'No waveform image for this measurement',
     saveAsPhoto: 'Save as photo',
@@ -934,6 +966,14 @@ class AppStrings {
     conditionNoteHint: '其他备注（可选）',
     unspecifiedLabel: '未记录',
     rhythmStripTitle: '波形与检测到的心跳',
+    ecgBpTrialTitle: '心电图・血压（试用）',
+    ecgBpTrialBusy: '在算…（约 10〜30 秒）',
+    ecgBpTrialFailed: '算不了',
+    ecgBpTrialEcgHr: '心电图心率',
+    ecgBpTrialPeaks: 'R 波',
+    ecgBpTrialBp: '血压',
+    ecgBpTrialBpNone: '安静的时间不到 45 秒，算不了血压',
+    ecgBpTrialCaveat: '这是用人的数据做的模型，正在试用。在狗身上准不准还没确认，只能参考，不能用来诊断。',
     rhythmStripHint: '左右滑动可查看完整记录',
     rhythmStripUnavailable: '此次测量没有波形图像',
     saveAsPhoto: '保存为照片',

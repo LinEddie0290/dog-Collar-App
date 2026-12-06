@@ -31,6 +31,10 @@ class AmapMapProvider implements MapProvider {
     bool dogPositionIsStale = false,
     GeofenceConfig? fence,
     ValueChanged<GeoPoint>? onLongPress,
+    List<GeoPoint> route = const <GeoPoint>[],
+    double zoom = 16,
+    GeoPoint? myPosition,
+    Object? cameraKey,
   }) {
     final GeoPoint centerGcj02 = wgs84ToGcj02(initialCenter);
 
@@ -41,6 +45,11 @@ class AmapMapProvider implements MapProvider {
         position: LatLng(gcj02.lat, gcj02.lng),
         alpha: dogPositionIsStale ? 0.55 : 1.0,
       ));
+    }
+
+    if (myPosition != null) {
+      final GeoPoint me = wgs84ToGcj02(myPosition);
+      markers.add(Marker(position: LatLng(me.lat, me.lng))); // 高德のときは普通の印（今は OSM を使う、D-079）
     }
 
     final Set<Polygon> polygons = <Polygon>{};
@@ -57,17 +66,29 @@ class AmapMapProvider implements MapProvider {
       ));
     }
 
-    return AMapWidget(
+    final Set<Polyline> polylines = <Polyline>{
+      if (route.length >= 2)
+        Polyline(
+          points: <LatLng>[
+            for (final GeoPoint p in route.map(wgs84ToGcj02)) LatLng(p.lat, p.lng),
+          ],
+          width: 6,
+          color: const Color(0xFF0A93BE),
+        ),
+    };
+
+    return KeyedSubtree(key: ValueKey<Object?>(cameraKey), child: AMapWidget(
       initialCameraPosition: CameraPosition(
         target: LatLng(centerGcj02.lat, centerGcj02.lng),
-        zoom: 16,
+        zoom: zoom,
       ),
       markers: markers,
       polygons: polygons,
+      polylines: polylines,
       // 高德から来る座標は GCJ-02。外には WGS84 で渡す（collar_geo の約束）
       onLongPress: onLongPress == null
           ? null
           : (LatLng p) => onLongPress(gcj02ToWgs84(GeoPoint(p.latitude, p.longitude))),
-    );
+    ));
   }
 }

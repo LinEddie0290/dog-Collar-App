@@ -8,77 +8,254 @@ import '../data/safe_zone.dart';
 import '../l10n/app_strings.dart';
 import '../pipeline/imu_input.dart' show fakeDefaultHome;
 import '../state/location_controller.dart';
-import 'amap_init.dart';
-import 'amap_provider.dart';
+import '../state/my_location_controller.dart';
+import 'active_map.dart';
 import 'app_colors.dart';
 
-/// GPS(地図)画面。表示に徹していて、位置の受け取り・安全区の判定は全部 [LocationController] 任せ。
-///
-/// T36：位置がまだなくても地図は出す（中心は 犬 → 家 → 上海の既定）。そうしないと最初の家を決められない。
-/// 地図を長押しすると「把这里设为家？」（半径を選ぶ）→ 家を保存（D-059 M2）。
+/// 安全タブの小さい地図（12-04）：**自分（スマホ）の位置を真ん中に青い丸**で出す。犬の位置・家の円も重ねる。
+/// 押すと大きい地図（[MapFullPage]）が開き、そこで自分の位置／犬の位置を切り替えたり、長押しで家を決めたりする。
+/// 位置がまだなくても地図は出す（中心は 自分 → 犬 → 家 → 上海の既定）。
 class MapPage extends StatelessWidget {
-  const MapPage({super.key, required this.locationController});
+  const MapPage({super.key, required this.locationController, this.myLocation});
 
   final LocationController locationController;
+
+  /// 自分（スマホ）の位置。null ならスマホの位置は出さない（テストなど）。
+  final MyLocationController? myLocation;
 
   @override
   Widget build(BuildContext context) {
     return AnimatedBuilder(
-      animation: locationController,
+      animation: Listenable.merge(<Listenable>[locationController, ?myLocation]),
       builder: (BuildContext context, Widget? _) {
-        final AppStrings strings = AppStringsScope.of(context);
-
-        if (!isAmapConfigured) {
-          return _MapNotConfiguredPlaceholder(strings: strings);
-        }
-
         final LocationController lc = locationController;
-        final GeoPoint? position = lc.latestPosition;
-        final GeoPoint center = position ?? lc.zone?.center ?? fakeDefaultHome;
+        final MyLocationController? me = myLocation;
+        final GeoPoint? mine = me?.position;
+        final GeoPoint? dog = lc.latestPosition;
+        final GeoPoint center = mine ?? dog ?? lc.zone?.center ?? fakeDefaultHome;
         final ZoneEvent? ev = lc.lastEvent;
-
-        return Stack(
-          children: <Widget>[
-            const AmapMapProvider().buildMapView(
-              initialCenter: center,
-              dogPosition: position,
-              dogPositionIsStale: lc.isOffline,
-              fence: lc.homeFence,
-              onLongPress: (GeoPoint p) => showSetHomeSheet(context, lc, p),
-            ),
-            SafeArea(
-              child: Padding(
-                padding: const EdgeInsets.fromLTRB(16, 8, 16, 0),
+        final String? msg = me == null || mine != null ? null : (me.error ?? '正在获取手机的位置…');
+        return GestureDetector(
+          key: const ValueKey<String>('mini-map'),
+          behavior: HitTestBehavior.opaque,
+          onTap: () => openFullMap(context, lc, me),
+          child: Stack(
+            children: <Widget>[
+              // 小さい地図は動かさない（ページのスクロールとぶつかるので）。押したら大きい地図
+              Positioned.fill(
+                child: AbsorbPointer(
+                  child: activeMapProvider.buildMapView(
+                    initialCenter: center,
+                    myPosition: mine,
+                    dogPosition: dog,
+                    dogPositionIsStale: lc.isOffline,
+                    fence: lc.homeFence,
+                    // 約 10 m 動いたら真ん中に戻す
+                    cameraKey: '${center.lat.toStringAsFixed(4)},${center.lng.toStringAsFixed(4)}',
+                  ),
+                ),
+              ),
+              Positioned(
+                left: 10,
+                right: 10,
+                top: 8,
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.stretch,
                   children: <Widget>[
-                    if (lc.zone == null)
-                      const _HintBanner(text: '长按地图，把那里设为家（安全区）'),
                     if (ev != null && lc.state != ZoneState.inside) _ZoneBanner(event: ev),
-                    if (position == null)
-                      _HintBanner(text: strings.waitingForLocation)
-                    else if (lc.isOffline)
-                      _OfflineBanner(sinceLastFix: lc.sinceLastFix, strings: strings),
+                    if (msg != null) _HintBanner(text: msg),
                   ],
                 ),
               ),
-            ),
-            if (position != null)
-              Positioned(
-                right: 16,
-                bottom: 16,
-                child: PositionChip(
-                  position: position,
-                  accuracyM: lc.latestAccuracyM,
-                  stale: lc.isOffline,
-                  strings: strings,
-                ),
-              ),
-          ],
+              const Positioned(right: 10, bottom: 10, child: _Pill(icon: Icons.open_in_full, text: '点开看大地图')),
+            ],
+          ),
         );
       },
     );
   }
+}
+
+Future<void> openFullMap(BuildContext context, LocationController lc, MyLocationController? me) =>
+    Navigator.of(context).push(MaterialPageRoute<void>(
+      builder: (BuildContext _) => MapFullPage(locationController: lc, myLocation: me),
+    ));
+
+enum MapTarget { me, dog }
+
+/// 大きい地図：自分の位置／犬（首輪）の位置を切り替える。長押しで家を決める（D-059 M2）。
+class MapFullPage extends StatefulWidget {
+  const MapFullPage({super.key, required this.locationController, this.myLocation});
+
+  final LocationController locationController;
+  final MyLocationController? myLocation;
+
+  @override
+  State<MapFullPage> createState() => _MapFullPageState();
+}
+
+class _MapFullPageState extends State<MapFullPage> {
+  MapTarget _target = MapTarget.me;
+  int _recenter = 0;
+
+  @override
+  Widget build(BuildContext context) {
+    return Scaffold(
+      key: const ValueKey<String>('full-map'),
+      body: AnimatedBuilder(
+        animation: Listenable.merge(<Listenable>[widget.locationController, ?widget.myLocation]),
+        builder: (BuildContext context, Widget? _) {
+          final AppStrings strings = AppStringsScope.of(context);
+          final LocationController lc = widget.locationController;
+          final MyLocationController? me = widget.myLocation;
+          final GeoPoint? mine = me?.position;
+          final GeoPoint? dog = lc.latestPosition;
+          final GeoPoint? want = _target == MapTarget.me ? mine : dog;
+          final GeoPoint center = want ?? mine ?? dog ?? lc.zone?.center ?? fakeDefaultHome;
+          final ZoneEvent? ev = lc.lastEvent;
+          return Stack(
+            children: <Widget>[
+              Positioned.fill(
+                child: activeMapProvider.buildMapView(
+                  initialCenter: center,
+                  zoom: 17,
+                  myPosition: mine,
+                  dogPosition: dog,
+                  dogPositionIsStale: lc.isOffline,
+                  fence: lc.homeFence,
+                  onLongPress: (GeoPoint p) => showSetHomeSheet(context, lc, p),
+                  // 切り替え・「回到中心」・位置がはじめて来たとき、真ん中に動かす
+                  cameraKey: '${_target.name}-$_recenter-${want != null}',
+                ),
+              ),
+              SafeArea(
+                child: Padding(
+                  padding: const EdgeInsets.fromLTRB(12, 8, 12, 0),
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.stretch,
+                    children: <Widget>[
+                      Row(children: <Widget>[
+                        _RoundButton(
+                          key: const ValueKey<String>('full-map-close'),
+                          icon: Icons.arrow_back,
+                          onTap: () => Navigator.of(context).pop(),
+                        ),
+                      ]),
+                      const SizedBox(height: 8),
+                      if (lc.zone == null) const _HintBanner(text: '长按地图，把那里设为家（安全区）'),
+                      if (ev != null && lc.state != ZoneState.inside) _ZoneBanner(event: ev),
+                      if (_target == MapTarget.me && mine == null)
+                        _HintBanner(text: me?.error ?? '正在获取手机的位置…'),
+                      if (_target == MapTarget.dog && dog == null)
+                        const _HintBanner(key: ValueKey<String>('no-dog-position'), text: '还没有狗的位置（项圈的 GPS 还没定位）')
+                      else if (_target == MapTarget.dog && lc.isOffline)
+                        _OfflineBanner(sinceLastFix: lc.sinceLastFix, strings: strings),
+                    ],
+                  ),
+                ),
+              ),
+              Positioned(
+                left: 12,
+                right: 12,
+                bottom: 0,
+                child: SafeArea(
+                  top: false,
+                  child: Padding(
+                    padding: const EdgeInsets.only(bottom: 12),
+                    child: Column(
+                      mainAxisSize: MainAxisSize.min,
+                      crossAxisAlignment: CrossAxisAlignment.end,
+                      children: <Widget>[
+                        if (_target == MapTarget.dog && dog != null)
+                          Padding(
+                            padding: const EdgeInsets.only(bottom: 8),
+                            child: PositionChip(
+                              position: dog,
+                              accuracyM: lc.latestAccuracyM,
+                              stale: lc.isOffline,
+                              strings: strings,
+                            ),
+                          ),
+                        Row(
+                          children: <Widget>[
+                            Expanded(
+                              child: DecoratedBox(
+                                decoration: BoxDecoration(
+                                  color: Colors.white,
+                                  borderRadius: BorderRadius.circular(24),
+                                  boxShadow: const <BoxShadow>[BoxShadow(color: Color(0x26000000), blurRadius: 8)],
+                                ),
+                                child: SegmentedButton<MapTarget>(
+                                  key: const ValueKey<String>('map-target'),
+                                  showSelectedIcon: false,
+                                  segments: const <ButtonSegment<MapTarget>>[
+                                    ButtonSegment<MapTarget>(
+                                        value: MapTarget.me, icon: Icon(Icons.my_location), label: Text('我的位置')),
+                                    ButtonSegment<MapTarget>(
+                                        value: MapTarget.dog, icon: Icon(Icons.pets), label: Text('狗的位置')),
+                                  ],
+                                  selected: <MapTarget>{_target},
+                                  onSelectionChanged: (Set<MapTarget> s) => setState(() {
+                                    _target = s.first;
+                                    _recenter++;
+                                  }),
+                                ),
+                              ),
+                            ),
+                            const SizedBox(width: 10),
+                            _RoundButton(
+                              key: const ValueKey<String>('map-recenter'),
+                              icon: Icons.center_focus_strong,
+                              onTap: () => setState(() => _recenter++),
+                            ),
+                          ],
+                        ),
+                      ],
+                    ),
+                  ),
+                ),
+              ),
+            ],
+          );
+        },
+      ),
+    );
+  }
+}
+
+class _RoundButton extends StatelessWidget {
+  const _RoundButton({super.key, required this.icon, required this.onTap});
+  final IconData icon;
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context) => Material(
+        color: Colors.white,
+        shape: const CircleBorder(),
+        elevation: 3,
+        child: InkWell(
+          customBorder: const CircleBorder(),
+          onTap: onTap,
+          child: Padding(padding: const EdgeInsets.all(10), child: Icon(icon, color: AppColors.textPrimary)),
+        ),
+      );
+}
+
+class _Pill extends StatelessWidget {
+  const _Pill({required this.icon, required this.text});
+  final IconData icon;
+  final String text;
+
+  @override
+  Widget build(BuildContext context) => Container(
+        padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 5),
+        decoration: BoxDecoration(color: const Color(0xE6FFFFFF), borderRadius: BorderRadius.circular(14)),
+        child: Row(mainAxisSize: MainAxisSize.min, children: <Widget>[
+          Icon(icon, size: 13, color: AppColors.textSecondary),
+          const SizedBox(width: 4),
+          Text(text, style: const TextStyle(fontSize: 11.5, color: AppColors.textSecondary)),
+        ]),
+      );
 }
 
 /// 長押ししたところを家にするか聞く（半径を選ぶ）。
@@ -134,60 +311,6 @@ Future<void> showSetHomeSheet(BuildContext context, LocationController lc, GeoPo
   );
 }
 
-class _MapNotConfiguredPlaceholder extends StatelessWidget {
-  const _MapNotConfiguredPlaceholder({required this.strings});
-
-  final AppStrings strings;
-
-  @override
-  Widget build(BuildContext context) {
-    return _CenteredMessage(
-      icon: Icons.map_outlined,
-      title: strings.mapNotConfiguredTitle,
-      desc: strings.mapNotConfiguredDesc,
-    );
-  }
-}
-
-class _CenteredMessage extends StatelessWidget {
-  const _CenteredMessage({required this.icon, required this.title, this.desc});
-
-  final IconData icon;
-  final String title;
-  final String? desc;
-
-  @override
-  Widget build(BuildContext context) {
-    return SafeArea(
-      child: Center(
-        child: Padding(
-          padding: const EdgeInsets.symmetric(horizontal: 32),
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            children: <Widget>[
-              Icon(icon, size: 40, color: AppColors.textFaint),
-              const SizedBox(height: 14),
-              Text(
-                title,
-                textAlign: TextAlign.center,
-                style: const TextStyle(fontSize: 15, fontWeight: FontWeight.w700),
-              ),
-              if (desc != null) ...<Widget>[
-                const SizedBox(height: 6),
-                Text(
-                  desc!,
-                  textAlign: TextAlign.center,
-                  style: const TextStyle(fontSize: 12.5, color: AppColors.textSecondary, height: 1.4),
-                ),
-              ],
-            ],
-          ),
-        ),
-      ),
-    );
-  }
-}
-
 /// 出た・可能走失・戻った。可能走失だけ橙。
 class _ZoneBanner extends StatelessWidget {
   const _ZoneBanner({required this.event});
@@ -225,7 +348,7 @@ class _ZoneBanner extends StatelessWidget {
 }
 
 class _HintBanner extends StatelessWidget {
-  const _HintBanner({required this.text});
+  const _HintBanner({super.key, required this.text});
 
   final String text;
 

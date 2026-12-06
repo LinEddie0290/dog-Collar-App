@@ -25,6 +25,10 @@ class GoogleMapsProviderStub implements MapProvider {
     bool dogPositionIsStale = false,
     GeofenceConfig? fence,
     ValueChanged<GeoPoint>? onLongPress,
+    List<GeoPoint> route = const <GeoPoint>[],
+    double zoom = 16,
+    GeoPoint? myPosition,
+    Object? cameraKey,
   }) {
     throw UnimplementedError(
       'GoogleMapsProviderStub は未実装です。AmapMapProvider と同じ形で '

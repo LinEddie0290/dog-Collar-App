@@ -111,7 +111,7 @@ void main() {
           '位置：在外面，离家 230 m（2 分钟前）');
       expect(positionLine(state: ZoneState.lost, distanceM: 1234, fixMs: 0, nowMs: 1000, hasZone: true),
           '位置：可能走失！最后在离家 1.2 km 的地方（刚才）');
-      expect(zoneLine(null), '安全区：还没设（在地图上长按）');
+      expect(zoneLine(null), '安全区：还没设（点开地图后长按）');
       expect(zoneLine(_zone), '安全区：家（半径 100 m）');
     });
   });
