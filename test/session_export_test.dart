@@ -109,6 +109,27 @@ void main() {
     expect(rows.any((Map<String, dynamic> r) => r['rec'] == 'vital' && r['kind'] == 'hr_truth' && r['value'] == 90), isTrue);
   });
 
+  test('12-07：首輪のフレームそのもの（collar-ble-日付.jsonl）のうち、この記録の時間のものも入る', () async {
+    final Directory tmp = Directory.systemTemp.createTempSync('frames_');
+    addTearDown(() => tmp.deleteSync(recursive: true));
+    final Directory sessions = Directory('${tmp.path}/pipeline_sessions')..createSync();
+    final int t0 = DateTime(2026, 12, 7, 23, 59, 30).millisecondsSinceEpoch; // 日をまたぐ記録
+    final File src = File('${sessions.path}/s1.jsonl')
+      ..writeAsStringSync('${jsonEncode(<String, Object?>{'rec': 'header', 'session_id': 's1', 'started_ms': t0})}\n');
+    src.setLastModifiedSync(DateTime.fromMillisecondsSinceEpoch(t0 + 60000));
+    String fr(int t, [String ch = 'data']) => jsonEncode(<String, Object?>{'rx_ts': t, 'ch': ch, 'pet_frame_hex': 'a5'});
+    File('${tmp.path}/collar-ble-2026-12-07.jsonl').writeAsStringSync(
+        '${fr(t0 - 60000)}\n${fr(t0 + 10000)}\n{"rx_ts":${t0 + 11000},"ch":"da\n${fr(t0 + 20000, 'event')}\n');
+    File('${tmp.path}/collar-ble-2026-12-08.jsonl').writeAsStringSync('${fr(t0 + 40000)}\n${fr(t0 + 120000)}\n');
+    final File f = await exportSession(sessions.path, 's1', '${tmp.path}/out', framesDir: tmp.path, nowMs: 1);
+    final List<Map<String, dynamic>> frames =
+        _readGz(f).where((Map<String, dynamic> r) => r['rec'] == 'frame').toList();
+    expect(frames.map((Map<String, dynamic> r) => r['rx_ts']), <int>[t0 + 10000, t0 + 20000, t0 + 40000],
+        reason: '前・後のものと壊れた行は入れない。日をまたいでも両方の日から');
+    expect(frames.first['pet_frame_hex'], 'a5');
+    expect(frames[1]['ch'], 'event');
+  });
+
   testWidgets('テスト画面の一覧から書き出して共有に渡す', (WidgetTester tester) async {
     late Directory dir;
     late String id;

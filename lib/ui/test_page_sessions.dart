@@ -215,7 +215,8 @@ class _SessionsCardState extends State<SessionsCard> {
     try {
       await widget.runner.store?.idle(); // 写到一半的先写完
       final File f = await exportSession(dir, s.id, await widget.exportDir(),
-          app: <String, Object?>{'name': 'collar_app', 'part': 'T34'});
+          app: <String, Object?>{'name': 'collar_app', 'part': 'T34'},
+          framesDir: Directory(dir).parent.path); // 首輪のフレームそのもの（collar-ble-日付.jsonl）も入れる
       if (!mounted) return;
       setState(() => _note = '做好了：${f.uri.pathSegments.last}（${_kb(f.lengthSync())}）');
       await widget.share(context, f);

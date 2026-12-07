@@ -6,6 +6,9 @@
 /// 首輪の生のフレームは今までどおり [CollarLink] の FrameArchive に残る（T21）。
 ///
 /// 今の制限（B で直す）：首輪で記録中に手動測定をすると、測定の終わりで接続が切れて記録も止まる。
+///
+/// 12-07：記録中に首輪が切れても記録は止めない。[reconnectEvery] ごとにつなぎ直し、同じ記録に続けて書く。
+/// 切れた・戻ったは記録に event の行で残す（link_lost・link_back）。止めるのは「停止」を押したときだけ。
 library;
 
 import 'dart:async';
@@ -31,6 +34,41 @@ import 'vitals_session.dart';
 
 typedef ImuInputFactory = ImuInput Function(InputKind kind, ContinuousMonitor m);
 
+/// 首輪から流れてくるもの（IMU・位置・温度）。
+class CollarFeed {
+  const CollarFeed(this.imu, {this.fixes, this.temps});
+  final Stream<PetImuSample> imu;
+  final Stream<LocationFix>? fixes;
+  final Stream<TempReading>? temps;
+}
+
+/// 首輪につないで流し始める。失敗したら null（理由は [ContinuousMonitor.errorMessage]）。テストで差し替える。
+typedef CollarOpener = Future<CollarFeed?> Function(ContinuousMonitor m);
+
+Future<CollarFeed?> _defaultOpener(ContinuousMonitor m) async {
+  final CollarLink link = m.link;
+  if (!link.isConnected) {
+    await link.connect(remoteId: link.selectedRemoteId);
+    if (!link.isConnected) {
+      m.errorMessage = link.errorMessage ?? 'connect_failed';
+      return null;
+    }
+  }
+  final BleCollarDataSource? src = link.source;
+  final Stream<PetImuSample>? imu = link.imuSamples;
+  if (src == null || imu == null) {
+    m.errorMessage = 'link_lost';
+    return null;
+  }
+  try {
+    await src.startStreaming();
+  } on Exception catch (e) {
+    m.errorMessage = 'start_failed|$e';
+    return null;
+  }
+  return CollarFeed(imu, fixes: link.fixes, temps: link.temps);
+}
+
 ImuInput _defaultFactory(InputKind kind, ContinuousMonitor m) => kind == InputKind.unity
     ? UnityImuInput(m.unityUrl)
     // T36：模拟の GPS は家から出発する（家がなければ上海の既定）
@@ -43,8 +81,11 @@ class ContinuousMonitor extends ChangeNotifier {
       this.vitals,
       this.location,
       this.emergency,
-      ImuInputFactory? inputFactory})
-      : _factory = inputFactory ?? _defaultFactory {
+      ImuInputFactory? inputFactory,
+      CollarOpener? collarOpener,
+      this.reconnectEvery = const Duration(seconds: 5)})
+      : _factory = inputFactory ?? _defaultFactory,
+        _opener = collarOpener ?? _defaultOpener {
     emergency?.attachTo(runner);
   }
 
@@ -60,6 +101,17 @@ class ContinuousMonitor extends ChangeNotifier {
   StreamSubscription<LocationFix>? _gpsSub;
   StreamSubscription<TempReading>? _tempSub; // T11
   final ImuInputFactory _factory;
+  final CollarOpener _opener;
+
+  /// 首輪が切れたとき、つなぎ直しを試す間隔。
+  final Duration reconnectEvery;
+
+  /// 記録中に首輪が切れて、つなぎ直しているところ。
+  bool reconnecting = false;
+
+  /// 今の記録で切れた回数と、今回切れた時刻（スマホの時計）。
+  int linkDrops = 0;
+  DateTime? linkLostAt;
 
   static const String _kKind = 'monitor.input';
   static const String _kUrl = 'monitor.unity_url';
@@ -177,6 +229,9 @@ class ContinuousMonitor extends ChangeNotifier {
     if (running || starting) return;
     starting = true;
     errorMessage = null;
+    reconnecting = false;
+    linkDrops = 0;
+    linkLostAt = null;
     emergency?.resetWatch();
     runner.sessionInfo = <String, Object?>{
       'input': kind.name,
@@ -208,35 +263,69 @@ class ContinuousMonitor extends ChangeNotifier {
       errorMessage = 'busy';
       return;
     }
-    if (!link.isConnected) {
-      await link.connect(remoteId: link.selectedRemoteId);
-      if (!link.isConnected) {
-        errorMessage = link.errorMessage ?? 'connect_failed';
-        return;
-      }
-    }
-    final BleCollarDataSource? src = link.source;
-    final Stream<PetImuSample>? imu = link.imuSamples;
-    if (src == null || imu == null) {
-      errorMessage = 'link_lost';
-      return;
-    }
-    try {
-      await src.startStreaming();
-    } on Exception catch (e) {
-      errorMessage = 'start_failed|$e';
-      return;
-    }
-    _sub = imu.listen(runner.addPet);
-    final Stream<LocationFix>? fx = link.fixes;
-    if (fx != null) _attachGps(fx);
-    final Stream<TempReading>? tp = link.temps;
-    if (tp != null) _tempSub = tp.listen(runner.addTemp);
+    final CollarFeed? feed = await _opener(this);
+    if (feed == null) return;
+    _attachFeed(feed);
     link.archive?.event('monitor_start', <String, Object?>{
       'started_at_ms': DateTime.now().millisecondsSinceEpoch,
       'imu_rate_hz': link.activeImuRateHz,
     });
     link.addListener(_onLink);
+  }
+
+  void _attachFeed(CollarFeed feed) {
+    _sub = feed.imu.listen(runner.addPet);
+    final Stream<LocationFix>? fx = feed.fixes;
+    if (fx != null) _attachGps(fx);
+    final Stream<TempReading>? tp = feed.temps;
+    if (tp != null) _tempSub = tp.listen(runner.addTemp);
+  }
+
+  /// 首輪が切れた：記録は止めずに、つなぎ直しを始める。
+  Future<void> _linkLost() async {
+    reconnecting = true;
+    linkDrops++;
+    linkLostAt = DateTime.now();
+    location?.setLinked(false); // 外にいたら「可能走失」（T36）
+    runner.addEvent('link_lost', <String, Object?>{'drops': linkDrops});
+    final StreamSubscription<PetImuSample>? sub = _sub;
+    _sub = null;
+    unawaited(sub?.cancel()); // 切れた接続の購読。待たない（終わらないことがある）
+    await _gpsSub?.cancel();
+    _gpsSub = null;
+    await _tempSub?.cancel();
+    _tempSub = null;
+    notifyListeners();
+    unawaited(_reconnectLoop());
+  }
+
+  Future<void> _reconnectLoop() async {
+    while (running && reconnecting) {
+      await Future<void>.delayed(reconnectEvery);
+      if (!running || !reconnecting) return;
+      if (link.disconnectedByUser) {
+        // つなぎ直し中に「切断」を押した：記録を終える
+        await _end(stopDevice: false);
+        return;
+      }
+      if (link.isBusy) continue;
+      final CollarFeed? feed = await _opener(this);
+      if (!running || !reconnecting) return; // 待っている間に止められた
+      if (feed == null) {
+        notifyListeners();
+        continue;
+      }
+      _attachFeed(feed);
+      reconnecting = false;
+      errorMessage = null;
+      final DateTime? lost = linkLostAt;
+      final double gapS = lost == null ? 0 : DateTime.now().difference(lost).inMilliseconds / 1000;
+      runner.addEvent('link_back', <String, Object?>{'gap_s': double.parse(gapS.toStringAsFixed(1))});
+      link.archive?.event('monitor_resume', <String, Object?>{'gap_s': gapS, 'imu_rate_hz': link.activeImuRateHz});
+      location?.setLinked(true);
+      notifyListeners();
+      return;
+    }
   }
 
   Future<void> _startInput() async {
@@ -294,10 +383,15 @@ class ContinuousMonitor extends ChangeNotifier {
   }
 
   void _onLink() {
-    // 首輪が離れた：取れた分は計算して残す。外にいたら「可能走失」（T36、先に伝えてから止める）
-    if (running && runningKind == InputKind.collar && !link.isConnected) {
-      location?.setLinked(false);
-      unawaited(_end(stopDevice: false));
+    // 首輪が離れた：記録は続けて、つなぎ直す（12-07）。つなぎ直し中の失敗はここでは何もしない
+    if (running && runningKind == InputKind.collar && !reconnecting && !link.isConnected && !link.isBusy) {
+      if (link.disconnectedByUser) {
+        // 「切断」を押した：前と同じく、取れた分を計算して記録を終える
+        location?.setLinked(false);
+        unawaited(_end(stopDevice: false));
+      } else {
+        unawaited(_linkLost());
+      }
     }
   }
 
@@ -306,6 +400,8 @@ class ContinuousMonitor extends ChangeNotifier {
   Future<void> _end({required bool stopDevice}) async {
     if (!running) return;
     running = false;
+    final bool wasReconnecting = reconnecting;
+    reconnecting = false;
     final InputKind? k = runningKind;
     runningKind = null;
     await _detachGps();
@@ -323,7 +419,7 @@ class ContinuousMonitor extends ChangeNotifier {
     }
     notifyListeners();
     await runner.flush();
-    if (stopDevice && k == InputKind.collar) {
+    if (stopDevice && k == InputKind.collar && !wasReconnecting && link.isConnected) {
       try {
         await link.source?.stopCollecting();
       } on Exception {

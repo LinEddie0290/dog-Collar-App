@@ -7,6 +7,7 @@
 ///          {"rec":"truth","t_ms":...,"t_us":...,"label":"walk","source":"button"}（その時刻からこの動き）
 ///          {"rec":"truth_undo","t_us":...,"label":"walk"}（D のボタンの取り消し）
 ///          {"rec":"vital","t_ms":...,"t_us":...,"kind":"hr","value":72.0,"valid":true}
+///          {"rec":"event","t_ms":...,"event":"link_lost|link_back",...}（首輪が切れた・つなぎ直した）
 /// 出来事は保存しない（読むときに窓から作り直す。しきい値を変えても前の日に効く）。
 library;
 
@@ -65,9 +66,18 @@ class PipelineStore {
       final Directory d = await dir();
       await File('${d.path}/$id.jsonl').writeAsString('${jsonEncode(row)}\n', mode: FileMode.append);
     });
-    // 書けなくても処理は止めない（保存は付加機能）
-    _chain = job.catchError((Object _) {});
+    // 書けなくても処理は止めない（保存は付加機能）。ただし数えて画面に出す（黙って捨てない）
+    _chain = job.catchError(_failed);
     return _chain;
+  }
+
+  /// 書き込みに失敗した回数と最後の理由（テスト画面に出す）。
+  int writeErrors = 0;
+  Object? lastWriteError;
+
+  void _failed(Object e) {
+    writeErrors++;
+    lastWriteError = e;
   }
 
   /// E：生の IMU（CSV）。最初に書くときに列の名前の行をつける。
@@ -78,7 +88,7 @@ class PipelineStore {
       final String head = f.existsSync() ? '' : 't_dev_us,t_ms,sensor,ax,ay,az,gx,gy,gz\n';
       await f.writeAsString('$head$csvRows', mode: FileMode.append);
     });
-    _chain = job.catchError((Object _) {});
+    _chain = job.catchError(_failed);
     return _chain;
   }
 
@@ -156,6 +166,21 @@ class PipelineStore {
         'detail': h.detail,
         'notified': h.notified,
       });
+
+  /// 首輪が切れた・つなぎ直したなどの出来事（[name]＝link_lost・link_back など）。
+  Future<void> appendEvent(String id, String name, int tMs, {Map<String, Object?> fields = const <String, Object?>{}}) =>
+      _append(id, <String, Object?>{'rec': 'event', 't_ms': tMs, 'event': name, ...fields});
+
+  /// このセッションのファイルの大きさ（結果の JSONL＋生の IMU）。
+  Future<int> sessionBytes(String id) async {
+    final Directory d = await dir();
+    int n = 0;
+    for (final String name in <String>['$id.jsonl', '$id.imu.csv']) {
+      final File f = File('${d.path}/$name');
+      if (f.existsSync()) n += f.lengthSync();
+    }
+    return n;
+  }
 
   /// D の取り消し。読むときに同じ時刻・ラベルのボタンの印を消す。
   Future<void> appendTruthUndo(String id, TruthMark m) => _append(id, <String, Object?>{

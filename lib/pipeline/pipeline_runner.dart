@@ -397,6 +397,13 @@ class PipelineRunner extends ChangeNotifier {
     unawaited(store?.appendGps(s.id, f));
   }
 
+  /// 出来事を今の記録に残す（首輪が切れた・つなぎ直した など）。記録がなければ何もしない。
+  void addEvent(String name, [Map<String, Object?> fields = const <String, Object?>{}]) {
+    final PipelineSession? s = _session;
+    if (s == null) return;
+    unawaited(store?.appendEvent(s.id, name, _nowMs(), fields: fields));
+  }
+
   /// 正解のラベル（その時刻からこの動き）。Unity・偽のデータの答え、D のボタンから。
   void addTruth(TruthMark m) {
     final PipelineSession s = _session ?? startSession();

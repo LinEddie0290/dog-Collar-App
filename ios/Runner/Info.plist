@@ -49,6 +49,7 @@
 	<key>UIBackgroundModes</key>
 	<array>
 		<string>location</string>
+		<string>bluetooth-central</string>
 	</array>
 	<key>NSLocationAlwaysAndWhenInUseUsageDescription</key>
 	<string>ワンちゃんが安全エリアから出たときにお知らせするため、バックグラウンドでも位置情報を使用します。</string>
