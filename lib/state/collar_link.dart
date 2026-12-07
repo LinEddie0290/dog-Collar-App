@@ -47,6 +47,10 @@ class CollarLink extends ChangeNotifier {
   LinkState state = LinkState.disconnected;
   String? errorMessage;
 
+  /// 最後の切断が「切断」ボタン（[disconnect]）によるもの。電波で切れたときは false。
+  /// 記録中に切れたとき、つなぎ直すかどうかをこれで決める（12-07）。
+  bool disconnectedByUser = false;
+
   /// Collars this phone has seen before.
   List<KnownDevice> known = const <KnownDevice>[];
 
@@ -157,6 +161,7 @@ class CollarLink extends ChangeNotifier {
   Future<void> connect({String? remoteId}) async {
     if (isBusy || isConnected) return;
     errorMessage = null;
+    disconnectedByUser = false;
     targetRemoteId = remoteId;
     // 登録済みならその表示名。初回接続でまだ登録されていない首輪は、
     // 選択時に覚えた名前を使う(なければ接続後に firmware 側の名前で埋まる)。
@@ -210,6 +215,7 @@ class CollarLink extends ChangeNotifier {
   }
 
   Future<void> disconnect() async {
+    disconnectedByUser = true;
     if (_source == null && !isScanning) {
       state = LinkState.disconnected;
       targetRemoteId = null;

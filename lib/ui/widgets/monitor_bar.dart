@@ -37,7 +37,9 @@ class MonitorBar extends StatelessWidget {
           final String now = last == null
               ? '等待数据（约 40 秒后出第一个结果）'
               : '${r.lastState?.rest ?? false ? '安静' : '在动'}・${last.label} ${(last.prob * 100).round()}%';
-          state = '记录中（${_names[monitor.runningKind]}）：${r.windowsTotal} 秒　$now';
+          state = monitor.reconnecting
+              ? '记录中（${_names[monitor.runningKind]}）：项圈断开了，正在重新连接…（记录没有停）'
+              : '记录中（${_names[monitor.runningKind]}）：${r.windowsTotal} 秒　$now';
         } else {
           state = r.windowsTotal > 0 ? '已停止（这次 ${r.windowsTotal} 秒）' : '没有在记录';
         }
