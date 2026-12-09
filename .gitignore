@@ -50,3 +50,6 @@ app.*.map.json
 # クラウド側からファイルを書き換えたときに FUSE マウントが残す一時ファイル。
 # 中身は「削除されたが開かれていた古いファイル」で、リポジトリには要らない。
 .fuse_hidden*
+
+# 地図のキー（天地図など、D-082）。flutter run --dart-define-from-file=map_keys.json で渡す
+map_keys.json
