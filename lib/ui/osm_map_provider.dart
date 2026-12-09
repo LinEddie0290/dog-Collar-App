@@ -7,23 +7,63 @@ import 'package:latlong2/latlong.dart';
 
 import 'map_provider.dart';
 
-/// OpenStreetMap（flutter_map）を使った [MapProvider]（D-079）。キーなし・Android と iPhone で同じコード。
+/// 地図の画像（タイル）の取り先。どれも WGS84 そのまま（GPS の座標をずらさない）。
+class TileSource {
+  const TileSource({
+    required this.id,
+    required this.layers,
+    required this.attribution,
+    this.maxNativeZoom = 19,
+    this.subdomains = const <String>[],
+  });
+
+  final String id;
+
+  /// 下から順に重ねる（天地図は 底図 → 文字）。
+  final List<String> layers;
+  final String attribution;
+  final int maxNativeZoom;
+  final List<String> subdomains;
+
+  /// OpenStreetMap 公式（キーなし）。中国本土では openstreetmap.org が見られない（2022-10 から）。試験・海外向け。
+  static const TileSource osm = TileSource(
+    id: 'osm',
+    layers: <String>['https://tile.openstreetmap.org/{z}/{x}/{y}.png'],
+    attribution: '© OpenStreetMap',
+  );
+
+  /// 天地図（D-082）：WMTS の球面メルカトル（_w）。底図 vec ＋ 中国語の文字 cva。座標は CGCS2000（≒WGS84）。
+  static TileSource tianditu(String key, {String reviewNo = ''}) => TileSource(
+        id: 'tianditu',
+        layers: <String>[_tdt('vec', key), _tdt('cva', key)],
+        attribution: reviewNo.isEmpty ? '© 天地图' : '© 天地图　审图号：$reviewNo',
+        maxNativeZoom: 18,
+        subdomains: const <String>['0', '1', '2', '3', '4', '5', '6', '7'],
+      );
+
+  static String _tdt(String layer, String key) => 'https://t{s}.tianditu.gov.cn/${layer}_w/wmts?SERVICE=WMTS'
+      '&REQUEST=GetTile&VERSION=1.0.0&LAYER=$layer&STYLE=default&TILEMATRIXSET=w&FORMAT=tiles'
+      '&TILEMATRIX={z}&TILEROW={y}&TILECOL={x}&tk=$key';
+}
+
+/// flutter_map を使った [MapProvider]（D-079・D-082）。Android と iPhone で同じコード。
 ///
-/// OSM は GPS と同じ WGS84 なので、高德のような GCJ-02 への変換はしない（座標をそのまま使う）。
-/// 注意：OSM 公式のタイルサーバーは開発・試験向け（大勢が使う製品版では地図の配信サービスに替える）。
-/// 中国で一般向けに出すときは高德・天地图など正式な地図に替える（[AmapMapProvider] は残してある）。
+/// 地図の画像は [source]（天地図か OpenStreetMap）。どちらも GPS と同じ WGS84 なので、
+/// 高德のような GCJ-02 への変換はしない（座標をそのまま使う）。
+/// 中国で一般向けに出すときは審図号のある地図（天地図など）にする（2024-05 の自然資源部・工信部の通知）。
 class OsmMapProvider implements MapProvider {
-  const OsmMapProvider();
+  const OsmMapProvider({this.source = TileSource.osm});
+
+  final TileSource source;
 
   /// テスト（flutter test）ではネットにつながないので地図の画像は読まない。
   static final bool _loadTiles = !Platform.environment.containsKey('FLUTTER_TEST');
 
-  static const String tileUrl = 'https://tile.openstreetmap.org/{z}/{x}/{y}.png';
   static const String userAgentPackage = 'com.chenzhiyuan.collarApp';
   static const Color _blue = Color(0xFF0A93BE);
 
   @override
-  String get name => 'osm';
+  String get name => source.id;
 
   static LatLng _ll(GeoPoint p) => LatLng(p.lat, p.lng);
 
@@ -51,7 +91,15 @@ class OsmMapProvider implements MapProvider {
             : (TapPosition _, LatLng p) => onLongPress(GeoPoint(p.latitude, p.longitude)),
       ),
       children: <Widget>[
-        if (_loadTiles) TileLayer(urlTemplate: tileUrl, userAgentPackageName: userAgentPackage, maxZoom: 19),
+        if (_loadTiles)
+          for (final String url in source.layers)
+            TileLayer(
+              urlTemplate: url,
+              subdomains: source.subdomains,
+              userAgentPackageName: userAgentPackage,
+              maxNativeZoom: source.maxNativeZoom,
+              maxZoom: 19,
+            ),
         if (fence != null)
           CircleLayer(circles: <CircleMarker>[
             CircleMarker(
@@ -95,16 +143,16 @@ class OsmMapProvider implements MapProvider {
               ),
             ),
           ]),
-        // OSM の決まり：出どころを地図の上に出す
-        const Align(
+        // 出どころ（OSM の決まり）・審図号（中国の決まり：地図の左下）を地図の上に出す
+        Align(
           alignment: Alignment.bottomLeft,
           child: Padding(
-            padding: EdgeInsets.all(4),
+            padding: const EdgeInsets.all(4),
             child: DecoratedBox(
-              decoration: BoxDecoration(color: Color(0xB3FFFFFF)),
+              decoration: const BoxDecoration(color: Color(0xB3FFFFFF)),
               child: Padding(
-                padding: EdgeInsets.symmetric(horizontal: 4, vertical: 1),
-                child: Text('© OpenStreetMap', style: TextStyle(fontSize: 9, color: Color(0xFF46677A))),
+                padding: const EdgeInsets.symmetric(horizontal: 4, vertical: 1),
+                child: Text(source.attribution, style: const TextStyle(fontSize: 9, color: Color(0xFF46677A))),
               ),
             ),
           ),
