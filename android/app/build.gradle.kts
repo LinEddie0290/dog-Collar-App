@@ -6,12 +6,15 @@ plugins {
 
 android {
     namespace = "com.example.collar_app"
-    compileSdk = flutter.compileSdkVersion
+    // androidx.core 1.19（flutter_local_notifications 23.0.4 用到它的新 API）要求 compileSdk 37。targetSdk 不变。
+    compileSdk = maxOf(flutter.compileSdkVersion, 37)
     ndkVersion = flutter.ndkVersion
 
     compileOptions {
         sourceCompatibility = JavaVersion.VERSION_17
         targetCompatibility = JavaVersion.VERSION_17
+        // flutter_local_notifications 要求打开 core library desugaring（旧 Android 上也能用新的 Java 时间 API）
+        isCoreLibraryDesugaringEnabled = true
     }
 
     defaultConfig {
@@ -46,4 +49,8 @@ kotlin {
 
 flutter {
     source = "../.."
+}
+
+dependencies {
+    coreLibraryDesugaring("com.android.tools:desugar_jdk_libs:2.1.5")
 }

@@ -364,6 +364,8 @@ class _Stage extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    // Android は起動直後の 1 コマだけ幅 0 で組み立てる → 泡の大きさが負になって例外が出る。狭すぎるときは何も描かない。
+    if (width < 160) return SizedBox(width: math.max(0, width));
     final double bubble = math.min(96, width * 0.27);
     final double r = math.min(146, width / 2 - bubble / 2 - 4);
     final double core = math.min(164, 2 * (r - bubble / 2 - 6));

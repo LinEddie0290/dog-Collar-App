@@ -99,6 +99,8 @@ class OsmMapProvider implements MapProvider {
               userAgentPackageName: userAgentPackage,
               maxNativeZoom: source.maxNativeZoom,
               maxZoom: 19,
+              // 読めなかったタイルは、画面の外に出たら捨てて、次に見えたとき読み直す（標準は捨てない＝一度白いとずっと白い）。
+              evictErrorTileStrategy: EvictErrorTileStrategy.notVisibleRespectMargin,
             ),
         if (fence != null)
           CircleLayer(circles: <CircleMarker>[

@@ -1,5 +1,5 @@
 <manifest xmlns:android="http://schemas.android.com/apk/res/android">
-    <!-- ■ ネットワーク:高徳地図のタイル取得に必要。首輪とは Wi-Fi で通信
+    <!-- ■ ネットワーク:地図の画像(天地図・OSM・高徳)の取得に必要。首輪とは Wi-Fi で通信
          しない(首輪は nRF54LM20A で Wi-Fi ハードが無く、BLE 専用)。 -->
     <uses-permission android:name="android.permission.INTERNET" />
     <uses-permission android:name="android.permission.ACCESS_NETWORK_STATE" />
@@ -34,6 +34,18 @@
          犬の位置は首輪の GPS から来るので、この権限が無くても犬は地図に出る。 -->
     <uses-permission android:name="android.permission.ACCESS_COARSE_LOCATION" />
     <uses-permission android:name="android.permission.ACCESS_FINE_LOCATION" />
+
+    <!-- ■ 通知(Android 13 / API 33 以上は実行時の許可が要る)。
+         緊急(倒れた・心拍)や走失の知らせ。app_notifier.dart で許可を求めているが、
+         ここに書いていないと Android は許可の画面を出さない(T50、12-09)。 -->
+    <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
+
+    <!-- ■ 画面を閉じても散歩のルートを取り続ける(T50、12-09)。
+         geolocator の「前面サービス」(通知欄に「正在记录散步」を出す)を使うので、
+         ACCESS_BACKGROUND_LOCATION(常に許可)は要らない。Android 14 以上は種類(location)も書く。 -->
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE" />
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE_LOCATION" />
+    <uses-permission android:name="android.permission.WAKE_LOCK" />
 
     <!-- ■ 波形画像を「写真」に保存するため(gal パッケージ)。API 29 以下だけ
          必要(30 以上は MediaStore 経由で実行時の権限なしに書ける)。 -->
