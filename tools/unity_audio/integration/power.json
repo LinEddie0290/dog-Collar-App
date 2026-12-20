@@ -1,0 +1,16 @@
+{
+  "site":"phone",
+  "evidence":null,
+  "other_mW":50,
+  "mic_low_mW":1,
+  "mic_high_mW":1,
+  "frontend_mW":0.10,
+  "imu_mW":0.06,
+  "irq_mJ":0.0005,
+  "feature_mJ":0.002,
+  "ble_mJ_B":0.00015,
+  "wake_mJ":0,
+  "screen_mJ":0,
+  "ced_mJ":null,
+  "head_mJ":null
+}

@@ -1,0 +1,6 @@
+-r requirements.txt
+torch==2.4.1
+torchaudio==2.4.1
+transformers==4.44.2
+huggingface-hub==0.24.6
+safetensors==0.8.0
